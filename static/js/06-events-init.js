@@ -1050,6 +1050,33 @@
         return;
       }
 
+      const openSubCfgBtn = e.target.closest('[data-open-subclass-config]');
+      if (openSubCfgBtn) {
+        const cId = openSubCfgBtn.getAttribute('data-open-subclass-config') || charId;
+        openSubclassConfigModal(cId);
+        return;
+      }
+
+      const sheetBuyNodeBtn = e.target.closest('[data-skill-node-buy]');
+      if (sheetBuyNodeBtn) {
+        handleSkillNodePurchaseOrUpgrade(
+          sheetBuyNodeBtn.getAttribute('data-char-id') || charId,
+          sheetBuyNodeBtn.getAttribute('data-tree-id'),
+          sheetBuyNodeBtn.getAttribute('data-skill-node-buy')
+        );
+        return;
+      }
+
+      const sheetRefundNodeBtn = e.target.closest('[data-skill-node-refund]');
+      if (sheetRefundNodeBtn) {
+        handleSkillNodeRefund(
+          sheetRefundNodeBtn.getAttribute('data-char-id') || charId,
+          sheetRefundNodeBtn.getAttribute('data-tree-id'),
+          sheetRefundNodeBtn.getAttribute('data-skill-node-refund')
+        );
+        return;
+      }
+
       const ptAdjBtn = e.target.closest('[data-sheet-skill-pt-adj]');
       if (ptAdjBtn && isEffectiveMaster()) {
         const delta = Number(ptAdjBtn.getAttribute('data-sheet-skill-pt-adj') || 0);
@@ -1125,9 +1152,23 @@
       syncCharacterFormSubraceOptions(e.target.value || '', '');
       updateCharacterFormOriginPreview();
     });
-    ['char-subrace-select', 'char-class-select', 'char-subclass-select'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('change', updateCharacterFormOriginPreview);
+    document.getElementById('char-subrace-select')?.addEventListener('change', updateCharacterFormOriginPreview);
+    document.getElementById('char-class-select')?.addEventListener('change', (e) => {
+      const clsId = e.target.value || '';
+      const subSel = document.getElementById('char-subclass-select');
+      const curSubId = subSel?.value || '';
+      const charLvl = Number(subSel?.dataset.charLevel || 1);
+      const curCfg = typeof readInlineCharFormSubclassConfig === 'function' ? readInlineCharFormSubclassConfig() : null;
+      syncCharacterFormSubclassOptions(clsId, curSubId === clsId ? '' : curSubId, charLvl, curCfg);
+      updateCharacterFormOriginPreview();
     });
+    document.getElementById('char-subclass-select')?.addEventListener('change', (e) => {
+      const subId = e.target.value || '';
+      const clsId = document.getElementById('char-class-select')?.value || '';
+      renderCharFormInlineSubclassConfigPanel(clsId, subId, null);
+      updateCharacterFormOriginPreview();
+    });
+    document.getElementById('char-form-subclass-config-panel')?.addEventListener('change', updateCharacterFormOriginPreview);
 
     // Eventos do Modal Dedicado de Inventário 3x(Infinito) (#modal-char-inventory)
     document.querySelectorAll('#inv-modal-type-filters [data-inv-filter]').forEach((btn) => {
@@ -2080,15 +2121,14 @@
     document.getElementById('form-create-proposal')?.addEventListener('submit', handleCreateProposalSubmit);
 
     // -------------------------------------------------------------------------
-    // Herança Opcional de Subclasse (Nível 15+)
+    // Configuração de Subclasse (Nível 15+ — Substituição de Efeito & Herança)
     // -------------------------------------------------------------------------
-    document.getElementById('form-subclass-inheritance')?.addEventListener('submit', handleSubclassInheritanceSubmit);
-    document.addEventListener('click', (e) => {
-      const inhBtn = e.target.closest('[data-open-subclass-inheritance]');
-      if (inhBtn) {
-        const charId = inhBtn.getAttribute('data-open-subclass-inheritance');
-        openSubclassInheritanceModal(charId);
-      }
+    document.getElementById('form-subclass-config')?.addEventListener('submit', handleSubclassConfigSubmit);
+    document.getElementById('btn-remove-subclass-cfg')?.addEventListener('click', () => {
+      const charId = document.getElementById('subclass-cfg-char-id')?.value;
+      if (!charId) return;
+      closeModal('modal-subclass-config');
+      handleSheetChangeCharacterVocation(charId, 'SUBCLASS', '');
     });
 
     // -------------------------------------------------------------------------
@@ -3027,7 +3067,7 @@
       const tree = findProgressionContainerById(treeId);
       if (!tree) return;
       const isCls = isClassContainer(tree);
-      const label = isCls ? (tree.isSubclass ? 'Subclasse' : 'Classe') : 'Árvore';
+      const label = isCls ? 'Classe' : 'Árvore';
       openConfirmModal({
         icon: '<iconify-icon icon="game-icons:trash-can"></iconify-icon>',
         title: `EXCLUIR ${label.toUpperCase()} "${tree.name.toUpperCase()}"?`,
@@ -3501,6 +3541,16 @@
     document.getElementById('btn-add-st-completion-effect')?.addEventListener('click', () => {
       document
         .getElementById('st-completion-effects-list')
+        ?.appendChild(createSkillTreeCompletionEffectRowElement());
+    });
+    document.getElementById('btn-add-st-cls-slot1-effect')?.addEventListener('click', () => {
+      document
+        .getElementById('st-cls-slot1-effects-list')
+        ?.appendChild(createSkillTreeCompletionEffectRowElement());
+    });
+    document.getElementById('btn-add-st-cls-slot2-effect')?.addEventListener('click', () => {
+      document
+        .getElementById('st-cls-slot2-effects-list')
         ?.appendChild(createSkillTreeCompletionEffectRowElement());
     });
     document.getElementById('form-skill-tree')?.addEventListener('submit', handleSkillTreeFormSubmit);

@@ -1054,6 +1054,34 @@ def build_default_races() -> List[Dict[str, Any]]:
     ]
 
 
+def _normalize_stat_effect_list(raw_effs: Any) -> List[Dict[str, Any]]:
+    if not isinstance(raw_effs, list):
+        return []
+    result: List[Dict[str, Any]] = []
+    for ef in raw_effs:
+        if not isinstance(ef, dict):
+            continue
+        t_stat = str(ef.get("targetStat") or ef.get("stat") or "").strip()
+        if not t_stat:
+            continue
+        try:
+            val = float(ef.get("value", 0))
+        except (ValueError, TypeError):
+            val = 0.0
+        if val == 0:
+            continue
+        result.append(
+            {
+                "targetStat": t_stat,
+                "modifierType": "PERCENT"
+                if str(ef.get("modifierType") or ef.get("mode") or "FLAT").upper() in ("PERCENT", "PERCENTUAL", "%")
+                else "FLAT",
+                "value": int(val) if val.is_integer() else round(val, 2),
+            }
+        )
+    return result
+
+
 def normalize_progression_containers(
     raw_containers: Any,
     is_class_entity: bool = False,
@@ -1073,33 +1101,44 @@ def normalize_progression_containers(
         c["description"] = str(c.get("description") or "").strip()
         c["hiddenForPlayers"] = bool(c.get("hiddenForPlayers", False))
         c["isClassEntity"] = bool(is_class_entity)
-        c["isSubclass"] = bool(c.get("isSubclass", False)) if is_class_entity else False
-        c["completionDescription"] = str(
+        c.pop("isSubclass", None)
+
+        legacy_desc = str(
             c.get("completionDescription") or c.get("classEffectDescription") or ""
         ).strip()
         raw_comp_effs = c.get("completionEffects") if isinstance(c.get("completionEffects"), list) else (
             c.get("classEffects") if isinstance(c.get("classEffects"), list) else []
         )
-        comp_effs: List[Dict[str, Any]] = []
-        for ef in raw_comp_effs:
-            if not isinstance(ef, dict) or not ef.get("targetStat"):
-                continue
-            try:
-                val = float(ef.get("value", 0))
-            except (ValueError, TypeError):
-                val = 0.0
-            if val == 0:
-                continue
-            comp_effs.append(
-                {
-                    "targetStat": str(ef["targetStat"]).strip(),
-                    "modifierType": "PERCENT"
-                    if str(ef.get("modifierType") or "FLAT").upper() in ("PERCENT", "PERCENTUAL", "%")
-                    else "FLAT",
-                    "value": int(val) if val.is_integer() else round(val, 2),
-                }
+        comp_effs = _normalize_stat_effect_list(raw_comp_effs)
+
+        if is_class_entity:
+            raw_slots = c.get("classEffectsSlots")
+            if isinstance(raw_slots, list) and len(raw_slots) > 0:
+                norm_slots: List[Dict[str, Any]] = []
+                for idx_s in range(2):
+                    s_raw = raw_slots[idx_s] if idx_s < len(raw_slots) and isinstance(raw_slots[idx_s], dict) else {}
+                    norm_slots.append(
+                        {
+                            "description": str(s_raw.get("description") or "").strip(),
+                            "effects": _normalize_stat_effect_list(
+                                s_raw.get("effects") if isinstance(s_raw.get("effects"), list) else s_raw.get("modifiers")
+                            ),
+                        }
+                    )
+                c["classEffectsSlots"] = norm_slots
+            else:
+                c["classEffectsSlots"] = [
+                    {"description": legacy_desc, "effects": comp_effs},
+                    {"description": "", "effects": []},
+                ]
+            c["completionEffects"] = c["classEffectsSlots"][0]["effects"] + c["classEffectsSlots"][1]["effects"]
+            c["completionDescription"] = " • ".join(
+                [s["description"] for s in c["classEffectsSlots"] if s["description"]]
             )
-        c["completionEffects"] = comp_effs
+        else:
+            c.pop("classEffectsSlots", None)
+            c["completionDescription"] = legacy_desc
+            c["completionEffects"] = comp_effs
 
         raw_nodes = c.get("nodes") if isinstance(c.get("nodes"), list) else []
         norm_nodes: List[Dict[str, Any]] = []
@@ -1329,6 +1368,92 @@ def normalize_character(
     char["subraceId"] = str(char.get("subraceId") or "").strip() or None
     char["classId"] = str(char.get("classId") or "").strip() or None
     char["subclassId"] = str(char.get("subclassId") or "").strip() or None
+
+    # Normalização de Subclasse & Migração de formato legado (subclassInheritance -> subclassConfig)
+    if not char["isEnemy"]:
+        cls_list_norm = [c for c in (classes_catalog or []) if isinstance(c, dict)]
+        if char["classId"] and not any(c.get("id") == char["classId"] for c in cls_list_norm):
+            char["classId"] = None
+
+        raw_cfg = char.get("subclassConfig") if isinstance(char.get("subclassConfig"), dict) else None
+        raw_legacy_inh = char.get("subclassInheritance") if isinstance(char.get("subclassInheritance"), dict) else None
+
+        if not raw_cfg and raw_legacy_inh:
+            legacy_other_id = str(raw_legacy_inh.get("otherClassId") or "").strip() or None
+            if not char["subclassId"] and legacy_other_id:
+                char["subclassId"] = legacy_other_id
+            if char["subclassId"]:
+                try:
+                    rep_i = int(raw_legacy_inh["replacedEffectIndex"]) if raw_legacy_inh.get("replacedEffectIndex") is not None else 0
+                except (ValueError, TypeError):
+                    rep_i = 0
+                raw_cfg = {
+                    "subclassId": char["subclassId"],
+                    "baseReplacedSlotIndex": 1 if rep_i == 1 else 0,
+                    "subclassSelectedSlotIndex": 0,
+                    "inheritedNodeId": str(raw_legacy_inh.get("inheritedNodeId") or "").strip() or None,
+                }
+
+        if char["subclassId"] and (
+            char["subclassId"] == char["classId"]
+            or not any(c.get("id") == char["subclassId"] for c in cls_list_norm)
+        ):
+            char["subclassId"] = None
+            raw_cfg = None
+
+        if char["subclassId"]:
+            sub_cls_obj = next((c for c in cls_list_norm if c.get("id") == char["subclassId"]), None)
+            if isinstance(raw_cfg, dict):
+                try:
+                    base_rep = int(raw_cfg.get("baseReplacedSlotIndex", 0))
+                except (ValueError, TypeError):
+                    base_rep = 0
+                if base_rep not in (0, 1):
+                    base_rep = 0
+                try:
+                    sub_sel = int(raw_cfg.get("subclassSelectedSlotIndex", 0))
+                except (ValueError, TypeError):
+                    sub_sel = 0
+                if sub_sel not in (0, 1):
+                    sub_sel = 0
+
+                inh_nid = str(raw_cfg.get("inheritedNodeId") or "").strip() or None
+                if inh_nid and sub_cls_obj:
+                    valid_node = next(
+                        (
+                            n
+                            for n in (sub_cls_obj.get("nodes") or [])
+                            if isinstance(n, dict)
+                            and str(n.get("id") or "") == inh_nid
+                            and str(n.get("category") or "TALENTO").upper() in ("TALENTO", "ATIVA", "PASSIVA")
+                        ),
+                        None,
+                    )
+                    if not valid_node:
+                        inh_nid = None
+                else:
+                    inh_nid = None
+
+                char["subclassConfig"] = {
+                    "subclassId": char["subclassId"],
+                    "baseReplacedSlotIndex": base_rep,
+                    "subclassSelectedSlotIndex": sub_sel,
+                    "inheritedNodeId": inh_nid,
+                }
+            else:
+                char["subclassConfig"] = {
+                    "subclassId": char["subclassId"],
+                    "baseReplacedSlotIndex": 0,
+                    "subclassSelectedSlotIndex": 0,
+                    "inheritedNodeId": None,
+                }
+        else:
+            char["subclassConfig"] = None
+        char.pop("subclassInheritance", None)
+    else:
+        char["subclassId"] = None
+        char["subclassConfig"] = None
+        char.pop("subclassInheritance", None)
 
     if not char["isEnemy"]:
         races_list = [r for r in (races_catalog or []) if isinstance(r, dict)]
@@ -2371,7 +2496,7 @@ async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="CMrpg Server",
     description="Sistema de Gestão de RPG Local via Radmin VPN.",
-    version="1.16.6",
+    version="1.17.0",
     lifespan=lifespan,
 )
 

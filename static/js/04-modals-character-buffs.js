@@ -537,6 +537,147 @@
     }
   }
 
+  function readInlineCharFormSubclassConfig() {
+    const subId = (document.getElementById('char-subclass-select')?.value || '').trim();
+    if (!subId) return null;
+    const baseSlotRadio = document.querySelector('input[name="charform-sub-base-slot"]:checked');
+    const subSlotRadio = document.querySelector('input[name="charform-sub-target-slot"]:checked');
+    const nodeRadio = document.querySelector('input[name="charform-sub-inh-node"]:checked');
+    const baseReplacedSlotIndex = baseSlotRadio ? (Number(baseSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const subclassSelectedSlotIndex = subSlotRadio ? (Number(subSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const inheritedNodeId = nodeRadio && nodeRadio.value ? String(nodeRadio.value).trim() : null;
+    return {
+      subclassId: subId,
+      baseReplacedSlotIndex,
+      subclassSelectedSlotIndex,
+      inheritedNodeId,
+    };
+  }
+
+  function renderCharFormInlineSubclassConfigPanel(classId, subclassId, existingCfg = null) {
+    const panel = document.getElementById('char-form-subclass-config-panel');
+    if (!panel) return;
+    const subId = String(subclassId || '').trim();
+    const clsId = String(classId || '').trim();
+    if (!subId || subId === clsId) {
+      panel.classList.add('hidden');
+      panel.innerHTML = '';
+      return;
+    }
+    const classes = getVisibleClasses();
+    const baseCls = clsId ? classes.find((c) => c && c.id === clsId) : null;
+    const subCls = classes.find((c) => c && c.id === subId);
+    if (!subCls) {
+      panel.classList.add('hidden');
+      panel.innerHTML = '';
+      return;
+    }
+
+    const baseSlots = getNormalizedClassSlots(baseCls);
+    const subSlots = getNormalizedClassSlots(subCls);
+    const cfgMatches = existingCfg && String(existingCfg.subclassId || '') === subId;
+    const selBaseIdx = cfgMatches && Number(existingCfg.baseReplacedSlotIndex) === 1 ? 1 : 0;
+    const selSubIdx = cfgMatches && Number(existingCfg.subclassSelectedSlotIndex) === 1 ? 1 : 0;
+
+    const eligibleNodes = (subCls.nodes || []).filter(
+      (n) => n && ['TALENTO', 'ATIVA', 'PASSIVA'].includes(String(n.category || 'TALENTO').toUpperCase())
+    );
+    const prevNodeId = cfgMatches ? String(existingCfg.inheritedNodeId || '') : '';
+    const selNodeId = eligibleNodes.some((n) => n.id === prevNodeId)
+      ? prevNodeId
+      : (eligibleNodes[0]?.id || '');
+
+    const fmtMods = (effs) =>
+      (effs || [])
+        .map(
+          (ef) =>
+            `${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''} ${formatEffectTargetLabel(ef.targetStat)}`
+        )
+        .join(' • ');
+
+    const baseCardsHtml = baseSlots
+      .map((slot, idx) => {
+        const mods = fmtMods(slot.effects);
+        return `
+          <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
+            <input type="radio" name="charform-sub-base-slot" value="${idx}" ${idx === selBaseIdx ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+            <div class="min-w-0 flex-1">
+              <div class="font-mono font-bold text-[10px] text-rose-300 uppercase">Substituir Efeito ${idx + 1} (${escapeHtml(baseCls ? baseCls.name : 'Sem Classe Base')})</div>
+              ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
+              <div class="text-[10px] font-mono ${mods ? 'text-amber-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
+            </div>
+          </label>
+        `;
+      })
+      .join('');
+
+    const subCardsHtml = subSlots
+      .map((slot, idx) => {
+        const mods = fmtMods(slot.effects);
+        return `
+          <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
+            <input type="radio" name="charform-sub-target-slot" value="${idx}" ${idx === selSubIdx ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+            <div class="min-w-0 flex-1">
+              <div class="font-mono font-bold text-[10px] text-emerald-300 uppercase">Receber Efeito ${idx + 1} (${escapeHtml(subCls.name)})</div>
+              ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
+              <div class="text-[10px] font-mono ${mods ? 'text-emerald-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
+            </div>
+          </label>
+        `;
+      })
+      .join('');
+
+    const nodesHtml =
+      eligibleNodes.length > 0
+        ? eligibleNodes
+            .map((nd) => {
+              const cat = String(nd.category || 'TALENTO').toUpperCase();
+              const costLabel = cat === 'TALENTO' ? `${nd.costPerRank ?? 1} pt/nível` : `${nd.unlockCost ?? 1} pt(s)`;
+              return `
+                <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
+                  <input type="radio" name="charform-sub-inh-node" value="${escapeHtml(nd.id)}" ${nd.id === selNodeId ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1">
+                      <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#12100d] border border-[#c8aa6e]/35 text-[#c8aa6e]">${escapeHtml(cat)}</span>
+                      <strong class="text-[11px] app-title">${escapeHtml(nd.name)}</strong>
+                      <span class="text-[10px] font-mono app-muted">(${escapeHtml(costLabel)})</span>
+                    </div>
+                    ${nd.description ? `<p class="text-[10px] app-muted line-clamp-2 mt-0.5">${escapeHtml(nd.description)}</p>` : ''}
+                  </div>
+                </label>
+              `;
+            })
+            .join('')
+        : `<div class="p-2 rounded-lg bg-[#181512] border app-divider-border text-[11px] app-muted italic">Esta classe ainda não possui habilidades das categorias Talento, Ativa ou Passiva cadastradas.</div>`;
+
+    panel.classList.remove('hidden');
+    panel.innerHTML = `
+      <div class="flex items-center justify-between border-b app-divider-border pb-1.5">
+        <span class="font-serif-fantasy font-extrabold uppercase text-[11px] gold-title flex items-center gap-1.5">
+          <iconify-icon icon="game-icons:crowned-heart"></iconify-icon>
+          <span>Configuração da Subclasse: ${escapeHtml(subCls.name)}</span>
+        </span>
+        <span class="text-[10px] font-mono text-[#c8aa6e]">Troca 1x1 + 1 Habilidade</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="space-y-1.5">
+          <span class="block text-[10px] font-bold uppercase text-rose-300">Etapa A.1 — Efeito da Classe Base Substituído</span>
+          ${baseCardsHtml}
+        </div>
+        <div class="space-y-1.5">
+          <span class="block text-[10px] font-bold uppercase text-emerald-300">Etapa A.2 — Efeito da Subclasse Ativado</span>
+          ${subCardsHtml}
+        </div>
+      </div>
+      <div class="space-y-1.5 pt-1 border-t app-divider-border">
+        <span class="block text-[10px] font-bold uppercase gold-title">Etapa B — 1 Habilidade Herdada (Talento, Ativa ou Passiva)</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1 app-scroll">
+          ${nodesHtml}
+        </div>
+      </div>
+    `;
+  }
+
   function updateCharacterFormOriginPreview() {
     const previewEl = document.getElementById('char-origin-vocation-preview');
     if (!previewEl) return;
@@ -550,8 +691,9 @@
 
     const baseRace = raceId ? races.find((r) => r && r.id === raceId && !r.isSubrace) : null;
     const subRace = subraceId && baseRace ? races.find((r) => r && r.id === subraceId && r.isSubrace && r.parentRaceId === baseRace.id) : null;
-    const baseCls = classId ? classes.find((c) => c && c.id === classId && !c.isSubclass) : null;
-    const subCls = subclassId ? classes.find((c) => c && c.id === subclassId && Boolean(c.isSubclass)) : null;
+    const baseCls = classId ? classes.find((c) => c && c.id === classId) : null;
+    const subCls = subclassId && subclassId !== classId ? classes.find((c) => c && c.id === subclassId) : null;
+    const inlineCfg = readInlineCharFormSubclassConfig();
 
     const lines = [];
     const fmtMods = (effs) =>
@@ -581,19 +723,42 @@
       );
     }
     if (baseCls) {
-      const mStr = fmtMods(baseCls.completionEffects || baseCls.classEffects);
-      lines.push(
-        `<div><strong class="text-sky-300">Efeito de Classe (${escapeHtml(baseCls.name)}):</strong> ${
-          mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
-        }<span class="app-muted">${escapeHtml(baseCls.completionDescription || baseCls.description || 'Ativo imediatamente ao escolher.')}</span></div>`
-      );
+      const baseSlots = getNormalizedClassSlots(baseCls);
+      if (subCls && inlineCfg) {
+        const keptIdx = 1 - inlineCfg.baseReplacedSlotIndex;
+        const keptSlot = baseSlots[keptIdx];
+        const mStr = fmtMods(keptSlot.effects);
+        lines.push(
+          `<div><strong class="text-sky-300">Classe Base (${escapeHtml(baseCls.name)} — Efeito ${keptIdx + 1} Mantido):</strong> ${
+            mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
+          }<span class="app-muted">${escapeHtml(keptSlot.description || '')}</span></div>`
+        );
+      } else {
+        baseSlots.forEach((slot, idx) => {
+          const mStr = fmtMods(slot.effects);
+          if (mStr || slot.description) {
+            lines.push(
+              `<div><strong class="text-sky-300">Classe (${escapeHtml(baseCls.name)} — Efeito ${idx + 1}):</strong> ${
+                mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
+              }<span class="app-muted">${escapeHtml(slot.description || '')}</span></div>`
+            );
+          }
+        });
+      }
     }
-    if (subCls) {
-      const mStr = fmtMods(subCls.completionEffects || subCls.classEffects);
+    if (subCls && inlineCfg) {
+      const subSlots = getNormalizedClassSlots(subCls);
+      const chosenSlot = subSlots[inlineCfg.subclassSelectedSlotIndex];
+      const mStr = fmtMods(chosenSlot.effects);
+      const inhNode = inlineCfg.inheritedNodeId
+        ? (subCls.nodes || []).find((n) => n && n.id === inlineCfg.inheritedNodeId)
+        : null;
       lines.push(
-        `<div><strong class="text-purple-300">Efeito de Subclasse (${escapeHtml(subCls.name)}):</strong> ${
+        `<div><strong class="text-purple-300">Subclasse (${escapeHtml(subCls.name)} — Efeito ${inlineCfg.subclassSelectedSlotIndex + 1}):</strong> ${
           mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
-        }<span class="app-muted">${escapeHtml(subCls.completionDescription || subCls.description || 'Ativo imediatamente no Nível 15+.')}</span></div>`
+        }<span class="app-muted">${escapeHtml(chosenSlot.description || '')}</span>${
+          inhNode ? ` • <span class="text-amber-300 font-mono font-bold">Habilidade Herdada: [${escapeHtml(inhNode.category)}] ${escapeHtml(inhNode.name)}</span>` : ''
+        }</div>`
       );
     }
 
@@ -606,11 +771,46 @@
     }
   }
 
+  function syncCharacterFormSubclassOptions(classId = '', subclassId = '', level = 1, subclassConfig = null) {
+    const charLvl = Math.max(1, Number(level || 1));
+    const visibleClasses = getVisibleClasses();
+    const eligibleSubclasses = visibleClasses.filter((c) => c && c.id !== classId);
+    const subclassSelect = document.getElementById('char-subclass-select');
+    const lockHint = document.getElementById('char-subclass-lock-hint');
+    const validSubId = subclassId && subclassId !== classId ? subclassId : '';
+
+    if (subclassSelect) {
+      subclassSelect.dataset.charLevel = String(charLvl);
+      if (charLvl < 15) {
+        subclassSelect.disabled = true;
+        subclassSelect.innerHTML = `<option value="">Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</option>`;
+        if (lockHint) {
+          lockHint.innerHTML = '<iconify-icon icon="lucide:lock"></iconify-icon> <span>Desbloqueia no Nível 15</span>';
+          lockHint.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30 inline-flex items-center gap-1';
+        }
+        renderCharFormInlineSubclassConfigPanel('', '', null);
+      } else {
+        subclassSelect.disabled = false;
+        subclassSelect.innerHTML =
+          `<option value="">Sem Subclasse Selecionada</option>` +
+          eligibleSubclasses
+            .map((sc) => `<option value="${escapeHtml(sc.id)}" ${sc.id === validSubId ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`)
+            .join('');
+        if (lockHint) {
+          lockHint.innerHTML = '<iconify-icon icon="lucide:unlock"></iconify-icon> <span>Liberado (Nível 15+)</span>';
+          lockHint.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1';
+        }
+        renderCharFormInlineSubclassConfigPanel(classId, validSubId, subclassConfig);
+      }
+    }
+  }
+
   function populateCharacterFormOriginAndVocationSelects({
     raceId = '',
     subraceId = '',
     classId = '',
     subclassId = '',
+    subclassConfig = null,
     level = 1,
   } = {}) {
     const charLvl = Math.max(1, Number(level || 1));
@@ -638,42 +838,16 @@
     syncCharacterFormSubraceOptions(raceId, subraceId);
 
     const visibleClasses = getVisibleClasses();
-    const baseClasses = visibleClasses.filter((c) => c && !c.isSubclass);
-    const subclasses = visibleClasses.filter((c) => c && Boolean(c.isSubclass));
-
     const classSelect = document.getElementById('char-class-select');
     if (classSelect) {
       classSelect.innerHTML =
         `<option value="">Sem Classe Base</option>` +
-        baseClasses
+        visibleClasses
           .map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === classId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
           .join('');
     }
 
-    const subclassSelect = document.getElementById('char-subclass-select');
-    const lockHint = document.getElementById('char-subclass-lock-hint');
-    if (subclassSelect) {
-      if (charLvl < 15) {
-        subclassSelect.disabled = true;
-        subclassSelect.innerHTML = `<option value="">🔒 Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</option>`;
-        if (lockHint) {
-          lockHint.textContent = '🔒 Desbloqueia no Nível 15';
-          lockHint.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30';
-        }
-      } else {
-        subclassSelect.disabled = false;
-        subclassSelect.innerHTML =
-          `<option value="">Sem Subclasse Selecionada</option>` +
-          subclasses
-            .map((sc) => `<option value="${escapeHtml(sc.id)}" ${sc.id === subclassId ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`)
-            .join('');
-        if (lockHint) {
-          lockHint.textContent = '🔓 Liberado (Nível 15+)';
-          lockHint.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35';
-        }
-      }
-    }
-
+    syncCharacterFormSubclassOptions(classId, subclassId, charLvl, subclassConfig);
     updateCharacterFormOriginPreview();
   }
 
@@ -775,6 +949,7 @@
       subraceId: char.subraceId || '',
       classId: char.classId || '',
       subclassId: char.subclassId || '',
+      subclassConfig: char.subclassConfig || null,
       level: char.level || 1,
     });
 
@@ -844,7 +1019,9 @@
     const raceId = (document.getElementById('char-race-select')?.value || '').trim() || null;
     const subraceId = (document.getElementById('char-subrace-select')?.value || '').trim() || null;
     const classId = (document.getElementById('char-class-select')?.value || '').trim() || null;
-    const subclassId = (document.getElementById('char-subclass-select')?.value || '').trim() || null;
+    const rawSubclassId = (document.getElementById('char-subclass-select')?.value || '').trim() || null;
+    const subclassId = rawSubclassId && rawSubclassId !== classId ? rawSubclassId : null;
+    const inlineSubConfig = subclassId ? readInlineCharFormSubclassConfig() : null;
 
     const attrs = {};
     let sevensCount = 0;
@@ -992,7 +1169,11 @@
 
             const prevClassId = target.classId || null;
             const prevSubclassId = target.subclassId || null;
-            const nextSubclassId = Number(target.level || 1) >= 15 ? subclassId : prevSubclassId;
+            const prevInhNodeId = target.subclassConfig?.inheritedNodeId || null;
+            const nextSubclassId =
+              Number(target.level || 1) >= 15 && subclassId && subclassId !== classId
+                ? subclassId
+                : null;
 
             if (prevClassId && prevClassId !== classId) {
               const oldCls = (st.classes || []).find((c) => c && c.id === prevClassId);
@@ -1000,36 +1181,25 @@
                 const refCls = refundAndResetContainerNodes(target, oldCls);
                 if (refCls.refundedPoints > 0 || refCls.resetNodesCount > 0) {
                   toasts.push(
-                    `🔄 Classe anterior "${oldCls.name}" resetada (+${refCls.refundedPoints} pt(s) de talento devolvidos a ${name}).`
+                    `Classe anterior "${oldCls.name}" resetada (+${refCls.refundedPoints} pt(s) de talento devolvidos a ${name}).`
                   );
                 }
               }
             }
 
-            if (prevSubclassId && prevSubclassId !== nextSubclassId) {
-              const oldSub = (st.classes || []).find((c) => c && c.id === prevSubclassId);
-              if (oldSub) {
-                const refSub = refundAndResetContainerNodes(target, oldSub);
+            const nextInhNodeId = nextSubclassId ? (inlineSubConfig?.inheritedNodeId || null) : null;
+            if (
+              (prevSubclassId && prevSubclassId !== nextSubclassId) ||
+              (prevInhNodeId && prevInhNodeId !== nextInhNodeId)
+            ) {
+              const refInh = refundCharacterSubclassInheritedNode(target, st);
+              if (refInh.refundedPoints > 0 || refInh.nodeName) {
                 toasts.push(
-                  `🔄 Subclasse anterior "${oldSub.name}" resetada (+${refSub.refundedPoints} pt(s) devolvidos e habilidades/passivas desequipadas em ${name}).`
+                  `Habilidade herdada anterior${refInh.nodeName ? ` "${refInh.nodeName}"` : ''} resetada (+${refInh.refundedPoints} pt(s) devolvidos em ${name}).`
                 );
               }
-              if (target.subclassInheritance) {
-                if (target.subclassInheritance.inheritedNodeId) {
-                  const otherCls = (st.classes || []).find((c) => c && c.id === target.subclassInheritance.otherClassId);
-                  const inhNode = otherCls?.nodes?.find((n) => n && n.id === target.subclassInheritance.inheritedNodeId);
-                  if (inhNode) {
-                    const ns = getCharacterSkillNodeState(target, inhNode);
-                    if (ns.unlocked) {
-                      const refPts = ns.isTalent ? ns.rank * ns.costPerRank : ns.unlockCost + ns.upgrades * ns.upgradeCost;
-                      target.skillPoints = Math.max(0, Math.round(Number(target.skillPoints || 0)) + refPts);
-                    }
-                    delete target.skillTreeProgress[inhNode.id];
-                  }
-                }
-                delete target.subclassInheritance;
-              }
             }
+            delete target.subclassInheritance;
 
             target.name = name;
             target.image = charImage;
@@ -1045,6 +1215,14 @@
             target.subraceId = subraceId;
             target.classId = classId;
             target.subclassId = nextSubclassId;
+            target.subclassConfig = nextSubclassId && inlineSubConfig
+              ? {
+                  subclassId: nextSubclassId,
+                  baseReplacedSlotIndex: inlineSubConfig.baseReplacedSlotIndex,
+                  subclassSelectedSlotIndex: inlineSubConfig.subclassSelectedSlotIndex,
+                  inheritedNodeId: inlineSubConfig.inheritedNodeId || null,
+                }
+              : null;
             target.baseMaxWeight = maxWeight;
             target.maxWeight = maxWeight;
 
@@ -1113,16 +1291,21 @@
     if (charId) {
       const existingChar = state.characters.find((c) => c.id === charId);
       const prevSubId = existingChar?.subclassId || null;
-      const nextSubId = Number(existingChar?.level || 1) >= 15 ? subclassId : prevSubId;
+      const nextSubId = Number(existingChar?.level || 1) >= 15 && subclassId && subclassId !== classId ? subclassId : null;
       if (existingChar && prevSubId && prevSubId !== nextSubId) {
         const oldSub = (state.classes || []).find((c) => c && c.id === prevSubId);
         const newSub = nextSubId ? (state.classes || []).find((c) => c && c.id === nextSubId) : null;
-        const prog = oldSub ? computeSkillTreeProgress(existingChar, oldSub) : { spentPoints: 0 };
+        const oldInhId = existingChar.subclassConfig?.inheritedNodeId || null;
+        const oldInhNode = oldInhId ? (oldSub?.nodes || []).find((n) => n && n.id === oldInhId) : null;
+        const oldInhNs = oldInhNode ? getCharacterSkillNodeState(existingChar, oldInhNode) : null;
+        const refPts = oldInhNs && oldInhNs.unlocked
+          ? (oldInhNs.isTalent ? oldInhNs.rank * oldInhNs.costPerRank : oldInhNs.unlockCost + oldInhNs.upgrades * oldInhNs.upgradeCost)
+          : 0;
         openConfirmModal({
           icon: '<iconify-icon icon="game-icons:cycle"></iconify-icon>',
-          title: 'CONFIRMAR TROCA DE SUBCLASSE?',
-          message: `Ao trocar da Subclasse "${oldSub?.name || 'Anterior'}" para "${newSub?.name || 'Nenhuma'}": 1) A Subclasse anterior será resetada, devolvendo 100% dos Pontos de Talento gastos nela (+${prog.spentPoints} pt(s)) para ${existingChar.name}; 2) Todas as habilidades e passivas ativas da Subclasse antiga serão desequipadas; 3) O antigo Efeito de Subclasse será removido e o novo aplicado imediatamente. Deseja confirmar?`,
-          confirmText: '<iconify-icon icon="game-icons:check-mark"></iconify-icon> <span>Confirmar Troca e Reset</span>',
+          title: nextSubId ? 'CONFIRMAR TROCA DE SUBCLASSE?' : 'CONFIRMAR REMOÇÃO DE SUBCLASSE?',
+          message: `Ao alterar da Subclasse "${oldSub?.name || 'Anterior'}" para "${newSub?.name || 'Nenhuma'}": 1) 100% dos Pontos de Talento gastos na habilidade herdada anterior (+${refPts} pt(s)) serão devolvidos a ${existingChar.name} e a habilidade será removida da ficha; 2) Os efeitos da Classe Base serão atualizados conforme a nova configuração. Deseja confirmar?`,
+          confirmText: '<iconify-icon icon="game-icons:check-mark"></iconify-icon> <span>Confirmar e Salvar</span>',
           onConfirm: executeSaveCharacter,
         });
         return;
@@ -1140,13 +1323,63 @@
     }
     const newId = String(newIdRaw || '').trim() || null;
     const isSub = kind === 'SUBCLASS';
-    if (isSub && Number(char.level || 1) < 15) {
-      showToast('Subclasse desbloqueia apenas no Nível 15!', 'warning');
+    if (isSub) {
+      if (Number(char.level || 1) < 15) {
+        showToast('Subclasse desbloqueia apenas no Nível 15!', 'warning');
+        renderAll();
+        return;
+      }
+      if (!newId) {
+        // Remoção de Subclasse com confirmação e reembolso total do nó herdado
+        if (!char.subclassId) return;
+        const oldSub = (state.classes || []).find((c) => c && c.id === char.subclassId);
+        const oldInhId = char.subclassConfig?.inheritedNodeId || null;
+        const oldInhNode = oldInhId ? (oldSub?.nodes || []).find((n) => n && n.id === oldInhId) : null;
+        const oldInhNs = oldInhNode ? getCharacterSkillNodeState(char, oldInhNode) : null;
+        const refPts = oldInhNs && oldInhNs.unlocked
+          ? (oldInhNs.isTalent ? oldInhNs.rank * oldInhNs.costPerRank : oldInhNs.unlockCost + oldInhNs.upgrades * oldInhNs.upgradeCost)
+          : 0;
+        openConfirmModal({
+          icon: '<iconify-icon icon="game-icons:trash-can"></iconify-icon>',
+          title: 'REMOVER SUBCLASSE ATUAL?',
+          message: `Deseja remover a Subclasse "${oldSub?.name || 'Atual'}" de ${char.name}? 100% dos Pontos de Talento gastos na habilidade herdada (+${refPts} pt(s)) serão devolvidos e os 2 efeitos originais da Classe Base serão restaurados.`,
+          confirmText: '<iconify-icon icon="game-icons:check-mark"></iconify-icon> <span>Remover e Restaurar</span>',
+          onConfirm: () => {
+            commitMutation(
+              (st, toasts) => {
+                const target = st.characters.find((c) => c.id === charId);
+                if (!target) return false;
+                const refRes = refundCharacterSubclassInheritedNode(target, st);
+                target.subclassId = null;
+                target.subclassConfig = null;
+                delete target.subclassInheritance;
+                recalculateCharacterDerived(target);
+                target.hp = Math.min(target.hp, target.maxHp);
+                target.armor = Math.min(target.armor, target.maxArmor);
+                target.mana = Math.min(target.mana, target.maxMana);
+                toasts.push(
+                  `Subclasse removida de ${target.name} (+${refRes.refundedPoints} pt(s) devolvidos). Efeitos originais da Classe Base restaurados.`
+                );
+                return true;
+              },
+              {
+                actionType: 'CHAR_SUBCLASS_REMOVE',
+                targetEntity: `${char.name}`,
+                summary: `Subclasse removida de ${char.name}.`,
+              }
+            );
+          },
+        });
+        renderAll();
+        return;
+      }
+      // Selecionou uma Subclasse -> Abre imediatamente o Painel de Configuração (Etapa A + Etapa B)
       renderAll();
+      openSubclassConfigModal(charId, newId);
       return;
     }
 
-    const prevId = isSub ? char.subclassId || null : char.classId || null;
+    const prevId = char.classId || null;
     if (prevId === newId) return;
 
     const oldObj = prevId ? (state.classes || []).find((c) => c && c.id === prevId) : null;
@@ -1164,56 +1397,42 @@
             const res = refundAndResetContainerNodes(target, oldCls);
             refunded = res.refundedPoints;
           }
-          if (isSub) {
-            // Se possuía herança anterior, resetar efeito e devolver pontos de nó herdado
-            if (target.subclassInheritance) {
-              if (target.subclassInheritance.inheritedNodeId) {
-                const otherCls = (st.classes || []).find((c) => c && c.id === target.subclassInheritance.otherClassId);
-                const inhNode = otherCls?.nodes?.find((n) => n && n.id === target.subclassInheritance.inheritedNodeId);
-                if (inhNode) {
-                  const ns = getCharacterSkillNodeState(target, inhNode);
-                  if (ns.unlocked) {
-                    const refPts = ns.isTalent ? ns.rank * ns.costPerRank : ns.unlockCost + ns.upgrades * ns.upgradeCost;
-                    target.skillPoints = Math.max(0, Math.round(Number(target.skillPoints || 0)) + refPts);
-                    refunded += refPts;
-                  }
-                  delete target.skillTreeProgress[inhNode.id];
-                }
-              }
-              delete target.subclassInheritance;
-            }
-            target.subclassId = newId;
-          } else {
-            target.classId = newId;
+          // Se a nova Classe Base for igual à Subclasse atual (ou se remover a Classe Base), reseta a Subclasse também
+          if (target.subclassId && (!newId || target.subclassId === newId)) {
+            const refSub = refundCharacterSubclassInheritedNode(target, st);
+            refunded += refSub.refundedPoints;
+            target.subclassId = null;
+            target.subclassConfig = null;
           }
+          target.classId = newId;
           recalculateCharacterDerived(target);
           target.hp = Math.min(target.hp, target.maxHp);
           target.armor = Math.min(target.armor, target.maxArmor);
           target.mana = Math.min(target.mana, target.maxMana);
           if (oldCls) {
             toasts.push(
-              `🔄 ${isSub ? 'Subclasse' : 'Classe'} "${oldCls.name}" resetada (+${refunded} pt(s) devolvidos) e ${
+              `Classe "${oldCls.name}" resetada (+${refunded} pt(s) devolvidos) e ${
                 newObj ? `"${newObj.name}" ativada` : 'removida'
               } em ${target.name}!`
             );
           } else if (newObj) {
-            toasts.push(`✨ ${isSub ? 'Subclasse' : 'Classe'} "${newObj.name}" ativada na ficha de ${target.name}!`);
+            toasts.push(`Classe "${newObj.name}" ativada na ficha de ${target.name}!`);
           }
           return true;
         },
         {
-          actionType: isSub ? 'CHAR_SUBCLASS_SWAP' : 'CHAR_CLASS_SWAP',
+          actionType: 'CHAR_CLASS_SWAP',
           targetEntity: `${char.name} -> ${newObj?.name || 'Nenhuma'}`,
-          summary: `Troca de ${isSub ? 'Subclasse' : 'Classe Base'} em ${char.name}.`,
+          summary: `Troca de Classe Base em ${char.name}.`,
         }
       );
     };
 
-    if (oldObj && (isSub || prog.spentPoints > 0)) {
+    if (oldObj && prog.spentPoints > 0) {
       openConfirmModal({
         icon: '<iconify-icon icon="game-icons:cycle"></iconify-icon>',
-        title: isSub ? 'CONFIRMAR TROCA DE SUBCLASSE?' : 'CONFIRMAR TROCA DE CLASSE BASE?',
-        message: `Ao trocar de "${oldObj.name}" para "${newObj?.name || 'Nenhuma'}": 1) "${oldObj.name}" será resetada e 100% dos Pontos de Talento gastos nela (+${prog.spentPoints} pt(s)) serão devolvidos a ${char.name}; 2) Todas as habilidades/passivas adquiridas nela serão desequipadas; 3) O efeito antigo será removido e o novo aplicado imediatamente.`,
+        title: 'CONFIRMAR TROCA DE CLASSE BASE?',
+        message: `Ao trocar de "${oldObj.name}" para "${newObj?.name || 'Nenhuma'}": 1) "${oldObj.name}" será resetada e 100% dos Pontos de Talento gastos nela (+${prog.spentPoints} pt(s)) serão devolvidos a ${char.name}; 2) Todas as habilidades/passivas adquiridas nela serão desequipadas; 3) Os efeitos da nova classe serão aplicados imediatamente.`,
         confirmText: '<iconify-icon icon="game-icons:check-mark"></iconify-icon> <span>Confirmar Troca</span>',
         onConfirm: doCommit,
       });
@@ -1225,173 +1444,285 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Modal: Herança Opcional de Classe (Subclasse - Nível 15+)
+  // Modal: Configuração de Subclasse (Nível 15+ — Substituição 1x1 & 1 Habilidade)
   // ---------------------------------------------------------------------------
-  function openSubclassInheritanceModal(charId) {
+  function openSubclassConfigModal(charId, preselectedSubclassId = null) {
     const char = state.characters.find((c) => c.id === charId);
     if (!char || !canEditCharacter(char)) {
       showToast('Você não possui permissão para editar esta ficha.', 'warning');
       return;
     }
-    if (Number(char.level || 1) < 15 || !char.subclassId) {
-      showToast('Apenas personagens de Nível 15+ com uma Subclasse selecionada podem configurar Herança.', 'warning');
+    if (Number(char.level || 1) < 15) {
+      showToast('A Subclasse é desbloqueada apenas a partir do Nível 15!', 'warning');
+      return;
+    }
+    if (!char.classId) {
+      showToast('Selecione primeiro uma Classe Base na ficha antes de configurar a Subclasse!', 'warning');
       return;
     }
 
-    const charIdInput = document.getElementById('subclass-inh-char-id');
-    const subtitleEl = document.getElementById('subclass-inh-subtitle');
-    const otherClassSelect = document.getElementById('subclass-inh-other-class-select');
-    const replaceIdxSelect = document.getElementById('subclass-inh-replace-idx-select');
-    const targetEffSelect = document.getElementById('subclass-inh-target-eff-select');
-    const nodeSelect = document.getElementById('subclass-inh-node-select');
+    const charIdInput = document.getElementById('subclass-cfg-char-id');
+    const subtitleEl = document.getElementById('subclass-cfg-subtitle');
+    const classSelect = document.getElementById('subclass-cfg-class-select');
+    const stepsWrap = document.getElementById('subclass-cfg-steps-wrap');
+    const baseSlotsEl = document.getElementById('subclass-cfg-base-slots');
+    const subSlotsEl = document.getElementById('subclass-cfg-sub-slots');
+    const nodesListEl = document.getElementById('subclass-cfg-nodes-list');
+    const removeBtn = document.getElementById('btn-remove-subclass-cfg');
+    const resetWarn = document.getElementById('subclass-cfg-reset-warning');
 
-    if (!charIdInput || !otherClassSelect) return;
+    if (!charIdInput || !classSelect) return;
+
+    const myBaseClass = (state.classes || []).find((c) => c && c.id === char.classId);
+    const eligibleClasses = getVisibleClasses().filter((c) => c && c.id !== char.classId);
+    if (eligibleClasses.length === 0) {
+      showToast('Cadastre pelo menos uma segunda Classe para poder escolhê-la como Subclasse.', 'warning');
+      return;
+    }
 
     charIdInput.value = char.id;
     if (subtitleEl) {
-      const mySub = (state.classes || []).find((c) => c && c.id === char.subclassId);
-      subtitleEl.textContent = `Configurando Herança Opcional para ${char.name} (Subclasse: ${mySub?.name || 'Ativa'}).`;
+      subtitleEl.textContent = `${char.name} • Classe Base: ${myBaseClass?.name || 'Nenhuma'} — Substituição 1-por-1 de efeito e herança de 1 habilidade.`;
     }
 
-    const baseClasses = (state.classes || []).filter((c) => c && !c.isSubclass && c.id !== char.classId);
-    const myBaseClass = (state.classes || []).find((c) => c && c.id === char.classId);
+    const currentCfg = char.subclassConfig || null;
+    const initialSubId =
+      preselectedSubclassId !== null
+        ? String(preselectedSubclassId || '').trim()
+        : String(char.subclassId || eligibleClasses[0]?.id || '').trim();
 
-    const inh = char.subclassInheritance || {};
-    const selectedOtherClassId = inh.otherClassId || '';
-
-    otherClassSelect.innerHTML =
-      `<option value="">Nenhuma (Sem Herança de Outra Classe)</option>` +
-      baseClasses
+    classSelect.innerHTML =
+      `<option value="">Sem Subclasse (Restaurar Classe Base Original)</option>` +
+      eligibleClasses
         .map(
           (c) =>
-            `<option value="${escapeHtml(c.id)}" ${c.id === selectedOtherClassId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+            `<option value="${escapeHtml(c.id)}" ${c.id === initialSubId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
         )
         .join('');
 
-    const refreshInhOptions = () => {
-      const otherId = otherClassSelect.value;
-      const otherCls = baseClasses.find((c) => c.id === otherId);
+    if (removeBtn) {
+      removeBtn.classList.toggle('hidden', !char.subclassId);
+    }
 
-      // Efeitos da minha classe
-      const myEffects = myBaseClass ? (myBaseClass.completionEffects || myBaseClass.classEffects || []) : [];
-      let replaceHtml = '<option value="none">Manter efeitos originais (Não substituir)</option>';
-      myEffects.forEach((ef, idx) => {
-        const valStr = `${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''}`;
-        const isSel =
-          inh.replacedEffectIndex !== null &&
-          inh.replacedEffectIndex !== undefined &&
-          Number(inh.replacedEffectIndex) === idx &&
-          otherId === inh.otherClassId;
-        replaceHtml += `<option value="${idx}" ${isSel ? 'selected' : ''}>[Efeito ${idx + 1}] ${valStr} ${formatEffectTargetLabel(ef.targetStat)}</option>`;
-      });
-      if (replaceIdxSelect) replaceIdxSelect.innerHTML = replaceHtml;
-
-      // Efeitos da outra classe
-      const otherEffects = otherCls ? (otherCls.completionEffects || otherCls.classEffects || []) : [];
-      let targetHtml = '<option value="none">Nenhum</option>';
-      otherEffects.forEach((ef, idx) => {
-        const valStr = `${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''}`;
-        const isSel =
-          inh.inheritedEffect &&
-          inh.inheritedEffect.targetStat === ef.targetStat &&
-          Number(inh.inheritedEffect.value) === Number(ef.value) &&
-          otherId === inh.otherClassId;
-        targetHtml += `<option value="${idx}" ${isSel ? 'selected' : ''}>[Efeito ${idx + 1}] ${valStr} ${formatEffectTargetLabel(ef.targetStat)}</option>`;
-      });
-      if (targetEffSelect) targetEffSelect.innerHTML = targetHtml;
-
-      // Nós da outra classe (apenas TALENTO, ATIVA e PASSIVA — SUPREMA excluída)
-      const validNodes = otherCls
-        ? (otherCls.nodes || []).filter((n) => n && String(n.category || '').toUpperCase() !== 'SUPREMA')
-        : [];
-      let nodeHtml = '<option value="">Nenhuma habilidade herdada</option>';
-      validNodes.forEach((nd) => {
-        const costStr = nd.category === 'TALENTO' ? `${nd.costPerRank || 1} pt/rank` : `${nd.unlockCost || 1} pt`;
-        const isSel = inh.inheritedNodeId === nd.id && otherId === inh.otherClassId;
-        nodeHtml += `<option value="${escapeHtml(nd.id)}" ${isSel ? 'selected' : ''}>[${escapeHtml(nd.category)}] ${escapeHtml(nd.name)} (${costStr})</option>`;
-      });
-      if (nodeSelect) nodeSelect.innerHTML = nodeHtml;
+    const fmtModsHtml = (effs) => {
+      if (!Array.isArray(effs) || effs.length === 0) {
+        return '<span class="text-[10px] font-mono app-muted italic">Sem modificadores numéricos</span>';
+      }
+      return effs
+        .map(
+          (ef) =>
+            `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#12100d] text-amber-200 border border-[#c8aa6e]/30">${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''} ${escapeHtml(formatEffectTargetLabel(ef.targetStat))}</span>`
+        )
+        .join(' ');
     };
 
-    otherClassSelect.onchange = refreshInhOptions;
-    refreshInhOptions();
+    const refreshModalSteps = () => {
+      const selSubId = classSelect.value;
+      const targetSubCls = eligibleClasses.find((c) => c.id === selSubId) || null;
+      const isChangingExisting = Boolean(char.subclassId && char.subclassId !== selSubId);
+      if (resetWarn) {
+        resetWarn.classList.toggle('hidden', !isChangingExisting);
+      }
 
-    openModal('modal-subclass-inheritance');
+      if (!targetSubCls) {
+        if (stepsWrap) stepsWrap.classList.add('hidden');
+        return;
+      }
+      if (stepsWrap) stepsWrap.classList.remove('hidden');
+
+      const baseSlots = getNormalizedClassSlots(myBaseClass);
+      const subSlots = getNormalizedClassSlots(targetSubCls);
+      const isSameAsSaved = currentCfg && currentCfg.subclassId === selSubId;
+      const selBaseIdx = isSameAsSaved && Number(currentCfg.baseReplacedSlotIndex) === 1 ? 1 : 0;
+      const selSubIdx = isSameAsSaved && Number(currentCfg.subclassSelectedSlotIndex) === 1 ? 1 : 0;
+
+      if (baseSlotsEl) {
+        baseSlotsEl.innerHTML = baseSlots
+          .map(
+            (slot, idx) => `
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+                <input type="radio" name="subcfg-base-slot" value="${idx}" ${idx === selBaseIdx ? 'checked' : ''} class="mt-1 accent-amber-500" />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-serif-fantasy font-bold text-[11px] text-rose-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(myBaseClass?.name || 'Classe Base')}</span>
+                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30">SUBSTITUIR</span>
+                  </div>
+                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                  <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
+                </div>
+              </label>
+            `
+          )
+          .join('');
+      }
+
+      if (subSlotsEl) {
+        subSlotsEl.innerHTML = subSlots
+          .map(
+            (slot, idx) => `
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+                <input type="radio" name="subcfg-sub-slot" value="${idx}" ${idx === selSubIdx ? 'checked' : ''} class="mt-1 accent-amber-500" />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-serif-fantasy font-bold text-[11px] text-emerald-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(targetSubCls.name)}</span>
+                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950/50 text-emerald-300 border border-emerald-500/30">ATIVAR</span>
+                  </div>
+                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                  <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
+                </div>
+              </label>
+            `
+          )
+          .join('');
+      }
+
+      // Etapa B: Exclusivamente TALENTO, ATIVA e PASSIVA (SUPREMA bloqueada)
+      const eligibleNodes = (targetSubCls.nodes || []).filter(
+        (n) => n && ['TALENTO', 'ATIVA', 'PASSIVA'].includes(String(n.category || 'TALENTO').toUpperCase())
+      );
+      const savedNodeId = isSameAsSaved ? String(currentCfg.inheritedNodeId || '') : '';
+      const activeNodeId = eligibleNodes.some((n) => n.id === savedNodeId)
+        ? savedNodeId
+        : (eligibleNodes[0]?.id || '');
+
+      if (nodesListEl) {
+        if (eligibleNodes.length === 0) {
+          nodesListEl.innerHTML = `
+            <div class="sm:col-span-2 p-3 rounded-xl bg-[#12100d] border app-divider-border text-[11px] app-muted italic">
+              A classe "${escapeHtml(targetSubCls.name)}" não possui nós de Talento, Ativa ou Passiva cadastrados no momento.
+            </div>
+          `;
+        } else {
+          nodesListEl.innerHTML = eligibleNodes
+            .map((nd) => {
+              const cat = String(nd.category || 'TALENTO').toUpperCase();
+              const costInfo =
+                cat === 'TALENTO'
+                  ? `Níveis: ${nd.maxRanks || 1} • ${nd.costPerRank ?? 1} pt/nível`
+                  : `Liberação: ${nd.unlockCost ?? 1} pt(s)${nd.maxUpgrades > 0 ? ` • +${nd.maxUpgrades} melh.` : ''}`;
+              return `
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+                  <input type="radio" name="subcfg-inh-node" value="${escapeHtml(nd.id)}" ${nd.id === activeNodeId ? 'checked' : ''} class="mt-1 accent-amber-500" />
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#181512] border border-[#c8aa6e]/35 text-[#c8aa6e]">${escapeHtml(cat)}</span>
+                      <strong class="font-serif-fantasy text-xs app-title">${escapeHtml(nd.name)}</strong>
+                    </div>
+                    <div class="text-[10px] font-mono text-amber-300/90">${escapeHtml(costInfo)}</div>
+                    ${nd.description ? `<p class="text-[11px] app-muted leading-snug">${escapeHtml(nd.description)}</p>` : ''}
+                    ${(nd.effects || []).length > 0 ? `<div class="flex flex-wrap gap-1 pt-0.5">${fmtModsHtml(nd.effects)}</div>` : ''}
+                  </div>
+                </label>
+              `;
+            })
+            .join('');
+        }
+      }
+    };
+
+    classSelect.onchange = refreshModalSteps;
+    refreshModalSteps();
+    openModal('modal-subclass-config');
   }
 
-  function handleSubclassInheritanceSubmit(e) {
+  function handleSubclassConfigSubmit(e) {
     e.preventDefault();
-    const charId = document.getElementById('subclass-inh-char-id')?.value;
+    const charId = document.getElementById('subclass-cfg-char-id')?.value;
     const char = state.characters.find((c) => c.id === charId);
     if (!char || !canEditCharacter(char)) return;
 
-    const otherClassId = document.getElementById('subclass-inh-other-class-select')?.value || '';
-    const replaceIdxVal = document.getElementById('subclass-inh-replace-idx-select')?.value || 'none';
-    const targetEffVal = document.getElementById('subclass-inh-target-eff-select')?.value || 'none';
-    const chosenNodeId = document.getElementById('subclass-inh-node-select')?.value || '';
+    const chosenSubId = (document.getElementById('subclass-cfg-class-select')?.value || '').trim() || null;
+    const baseSlotRadio = document.querySelector('input[name="subcfg-base-slot"]:checked');
+    const subSlotRadio = document.querySelector('input[name="subcfg-sub-slot"]:checked');
+    const nodeRadio = document.querySelector('input[name="subcfg-inh-node"]:checked');
 
-    const otherCls = otherClassId ? (state.classes || []).find((c) => c && c.id === otherClassId) : null;
+    const baseReplacedSlotIndex = baseSlotRadio ? (Number(baseSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const subclassSelectedSlotIndex = subSlotRadio ? (Number(subSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const chosenNodeId = nodeRadio && nodeRadio.value ? String(nodeRadio.value).trim() : null;
+    const chosenSubCls = chosenSubId ? (state.classes || []).find((c) => c && c.id === chosenSubId) : null;
 
-    commitMutation(
-      (st, toasts) => {
-        const target = st.characters.find((c) => c.id === charId);
-        if (!target) return false;
+    const executeApplyConfig = () => {
+      commitMutation(
+        (st, toasts) => {
+          const target = st.characters.find((c) => c.id === charId);
+          if (!target) return false;
 
-        const prevInh = target.subclassInheritance || null;
+          const prevSubId = target.subclassId || null;
+          const prevNodeId = target.subclassConfig?.inheritedNodeId || null;
 
-        // Se o nó herdado mudou ou foi removido, devolver pontos gastos e desativar
-        if (prevInh?.inheritedNodeId && prevInh.inheritedNodeId !== chosenNodeId) {
-          const oldOtherCls = (st.classes || []).find((c) => c && c.id === prevInh.otherClassId);
-          const oldNode = oldOtherCls?.nodes?.find((n) => n && n.id === prevInh.inheritedNodeId);
-          if (oldNode) {
-            const ns = getCharacterSkillNodeState(target, oldNode);
-            if (ns.unlocked) {
-              const refPts = ns.isTalent ? ns.rank * ns.costPerRank : ns.unlockCost + ns.upgrades * ns.upgradeCost;
-              target.skillPoints = Math.max(0, Math.round(Number(target.skillPoints || 0)) + refPts);
-              toasts.push(`🔄 Habilidade herdada anterior "${oldNode.name}" resetada (+${refPts} pt(s) devolvidos).`);
+          if (!chosenSubId) {
+            const refRes = refundCharacterSubclassInheritedNode(target, st);
+            target.subclassId = null;
+            target.subclassConfig = null;
+            delete target.subclassInheritance;
+            recalculateCharacterDerived(target);
+            target.hp = Math.min(target.hp, target.maxHp);
+            target.armor = Math.min(target.armor, target.maxArmor);
+            target.mana = Math.min(target.mana, target.maxMana);
+            toasts.push(
+              `Subclasse removida de ${target.name}${refRes.refundedPoints > 0 ? ` (+${refRes.refundedPoints} pt(s) devolvidos)` : ''}. Efeitos originais da Classe Base restaurados.`
+            );
+            return true;
+          }
+
+          if (prevSubId !== chosenSubId || (prevNodeId && prevNodeId !== chosenNodeId)) {
+            const refRes = refundCharacterSubclassInheritedNode(target, st);
+            if (refRes.refundedPoints > 0) {
+              toasts.push(
+                `Habilidade herdada anterior${refRes.nodeName ? ` "${refRes.nodeName}"` : ''} reembolsada (+${refRes.refundedPoints} pt(s)).`
+              );
             }
-            delete target.skillTreeProgress[oldNode.id];
           }
-        }
 
-        if (!otherClassId) {
+          target.subclassId = chosenSubId;
+          target.subclassConfig = {
+            subclassId: chosenSubId,
+            baseReplacedSlotIndex,
+            subclassSelectedSlotIndex,
+            inheritedNodeId: chosenNodeId || null,
+          };
           delete target.subclassInheritance;
+
           recalculateCharacterDerived(target);
-          toasts.push(`Herança de classe desativada em ${target.name}. Efeitos originais restaurados.`);
+          target.hp = Math.min(target.hp, target.maxHp);
+          target.armor = Math.min(target.armor, target.maxArmor);
+          target.mana = Math.min(target.mana, target.maxMana);
+          toasts.push(`Subclasse "${chosenSubCls?.name || ''}" configurada em ${target.name}!`);
           return true;
+        },
+        {
+          actionType: 'SUBCLASS_CONFIG_UPDATE',
+          targetEntity: `${char.name} -> ${chosenSubCls?.name || 'Sem Subclasse'}`,
+          summary: `Configuração de Subclasse atualizada em ${char.name}.`,
         }
+      );
+      closeModal('modal-subclass-config');
+    };
 
-        let replacedEffectIndex = null;
-        let inheritedEffect = null;
-
-        if (replaceIdxVal !== 'none' && targetEffVal !== 'none' && otherCls) {
-          const otherEffs = otherCls.completionEffects || otherCls.classEffects || [];
-          const chosenEff = otherEffs[Number(targetEffVal)];
-          if (chosenEff) {
-            replacedEffectIndex = Number(replaceIdxVal);
-            inheritedEffect = { ...chosenEff };
-          }
-        }
-
-        target.subclassInheritance = {
-          otherClassId,
-          replacedEffectIndex,
-          inheritedEffect,
-          inheritedNodeId: chosenNodeId || null,
-        };
-
-        recalculateCharacterDerived(target);
-        toasts.push(`✨ Herança de Classe (${otherCls.name}) configurada com sucesso em ${target.name}!`);
-        return true;
-      },
-      {
-        actionType: 'SUBCLASS_INHERITANCE_UPDATE',
-        targetEntity: `${char.name} (${otherCls?.name || 'Nenhuma'})`,
-        summary: `Herança de Subclasse configurada em ${char.name}.`,
+    const prevSubId = char.subclassId || null;
+    const prevNodeId = char.subclassConfig?.inheritedNodeId || null;
+    if (prevSubId && (prevSubId !== chosenSubId || (prevNodeId && prevNodeId !== chosenNodeId))) {
+      const oldSub = (state.classes || []).find((c) => c && c.id === prevSubId);
+      const oldNode = prevNodeId ? (oldSub?.nodes || []).find((n) => n && n.id === prevNodeId) : null;
+      const oldNs = oldNode ? getCharacterSkillNodeState(char, oldNode) : null;
+      const refPts = oldNs && oldNs.unlocked
+        ? (oldNs.isTalent ? oldNs.rank * oldNs.costPerRank : oldNs.unlockCost + oldNs.upgrades * oldNs.upgradeCost)
+        : 0;
+      if (prevSubId !== chosenSubId || refPts > 0) {
+        openConfirmModal({
+          icon: '<iconify-icon icon="game-icons:cycle"></iconify-icon>',
+          title: !chosenSubId ? 'CONFIRMAR REMOÇÃO DE SUBCLASSE?' : 'CONFIRMAR ALTERAÇÃO DE SUBCLASSE?',
+          message: !chosenSubId
+            ? `Deseja remover a Subclasse "${oldSub?.name || ''}"? 100% dos Pontos de Talento gastos na habilidade herdada (+${refPts} pt(s)) serão devolvidos e os 2 efeitos da Classe Base serão restaurados.`
+            : `Ao confirmar esta alteração, a habilidade herdada anterior${oldNode ? ` ("${oldNode.name}")` : ''} será removida da ficha e 100% dos Pontos de Talento gastos nela (+${refPts} pt(s)) serão devolvidos a ${char.name}. Confirmar?`,
+          confirmText: '<iconify-icon icon="game-icons:check-mark"></iconify-icon> <span>Confirmar</span>',
+          onConfirm: executeApplyConfig,
+        });
+        return;
       }
-    );
+    }
 
-    closeModal('modal-subclass-inheritance');
+    executeApplyConfig();
   }
 
   // ---------------------------------------------------------------------------
@@ -2579,14 +2910,12 @@
 
     const { race: sheetRace, subrace: sheetSubrace } = getCharacterRaceAndSubrace(char);
     const visibleClasses = getVisibleClasses();
-    const baseClassesList = visibleClasses.filter((c) => c && !c.isSubclass);
-    const subclassesList = visibleClasses.filter((c) => c && Boolean(c.isSubclass));
-    const sheetBaseClass = char.classId ? (state.classes || []).find((c) => c && c.id === char.classId && !c.isSubclass) || null : null;
+    const sheetSubInfo = getCharacterSubclassInfo(char);
+    const baseClassesList = visibleClasses;
+    const subclassesList = visibleClasses.filter((c) => c && c.id !== char.classId);
+    const sheetBaseClass = sheetSubInfo.baseClass;
     const charLvl = Math.max(1, Number(char.level || 1));
-    const sheetSubclass =
-      charLvl >= 15 && char.subclassId
-        ? (state.classes || []).find((c) => c && c.id === char.subclassId && Boolean(c.isSubclass)) || null
-        : null;
+    const sheetSubclass = sheetSubInfo.isActive ? sheetSubInfo.subclass : null;
 
     const formatModPillsHtml = (effs) =>
       (effs || [])
@@ -2804,64 +3133,81 @@
               </div>
               ${
                 sheetBaseClass
-                  ? `<div class="p-2 rounded-lg bg-black/40 border border-sky-500/25 space-y-1">
-                      <div class="flex items-center justify-between text-[10px] font-mono">
-                        <span class="font-bold gold-title">EFEITO DE CLASSE (ATIVO)</span>
-                        <span class="text-sky-300">${computeSkillTreeProgress(char, sheetBaseClass).spentPoints} pts nos nós</span>
-                      </div>
-                      ${
-                        sheetBaseClass.completionDescription
-                          ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(sheetBaseClass.completionDescription)}</p>`
-                          : ''
-                      }
-                      ${
-                        formatModPillsHtml(sheetBaseClass.completionEffects)
-                          ? `<div class="flex flex-wrap gap-1 pt-0.5">${formatModPillsHtml(sheetBaseClass.completionEffects)}</div>`
-                          : ''
-                      }
-                    </div>`
+                  ? (() => {
+                      const bSlots = getNormalizedClassSlots(sheetBaseClass);
+                      return `
+                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-[#c8aa6e]/25 space-y-2">
+                          <div class="flex items-center justify-between text-[10px] font-mono">
+                            <span class="font-bold gold-title">EFEITOS DA CLASSE BASE</span>
+                            <span class="text-sky-300">${computeSkillTreeProgress(char, sheetBaseClass).spentPoints} pts nos nós</span>
+                          </div>
+                          ${bSlots
+                            .map((slot, sIdx) => {
+                              const isReplaced = sheetSubInfo.hasValidSlotSwap && sheetSubInfo.replacedBaseSlotIndex === sIdx;
+                              const pills = formatModPillsHtml(slot.effects);
+                              return `
+                                <div class="p-2 rounded-lg border ${
+                                  isReplaced
+                                    ? 'bg-black/30 border-stone-700/50 opacity-55'
+                                    : 'bg-[#181512] border-[#c8aa6e]/25'
+                                } space-y-1">
+                                  <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
+                                    <span class="${isReplaced ? 'line-through text-stone-400' : 'text-sky-300'}">EFEITO ${sIdx + 1}</span>
+                                    <span class="px-1.5 py-0.2 rounded text-[9px] ${
+                                      isReplaced
+                                        ? 'bg-rose-950/50 text-rose-300 border border-rose-500/35'
+                                        : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/35'
+                                    }">${isReplaced ? 'SUBSTITUÍDO PELA SUBCLASSE' : 'ATIVO'}</span>
+                                  </div>
+                                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                                  ${
+                                    pills
+                                      ? `<div class="flex flex-wrap gap-1 pt-0.5">${pills}</div>`
+                                      : !slot.description
+                                      ? `<span class="text-[10px] font-mono app-muted italic">Sem efeito configurado</span>`
+                                      : ''
+                                  }
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                      `;
+                    })()
                   : ''
               }
             </div>
 
-            <!-- Subclasse (Nível 15+) -->
+            <!-- Subclasse (Nível 15+ — Substituição de Efeito & 1 Habilidade Herdada) -->
             <div class="pt-2 border-t app-divider-border space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] font-serif-fantasy font-extrabold uppercase text-purple-300 flex items-center gap-1.5">
                   <iconify-icon icon="game-icons:crowned-heart"></iconify-icon>
-                  <span>Subclasse</span>
+                  <span>Subclasse (Nv. 15+)</span>
                 </span>
                 ${
                   charLvl < 15
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30">🔒 Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</span>`
-                    : `<div class="flex items-center gap-1.5">
+                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30 inline-flex items-center gap-1"><iconify-icon icon="lucide:lock"></iconify-icon> <span>Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</span></span>`
+                    : `<div class="flex flex-wrap items-center gap-1.5">
                         ${
                           canEdit
-                            ? `<select data-sheet-change-subclass="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input">
+                            ? `<select data-sheet-change-subclass="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input" ${!sheetBaseClass ? 'disabled title="Selecione uma Classe Base primeiro"' : ''}>
                                 <option value="">Sem Subclasse</option>
                                 ${subclassesList
                                   .map(
                                     (sc) =>
-                                      `<option value="${escapeHtml(sc.id)}" ${sc.id === char.subclassId ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
+                                      `<option value="${escapeHtml(sc.id)}" ${sc.id === (sheetSubclass?.id || '') ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
                                   )
                                   .join('')}
                               </select>`
                             : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-200 border border-purple-500/35">${escapeHtml(sheetSubclass?.name || 'Nenhuma')}</span>`
                         }
                         ${
-                          sheetSubclass
-                            ? `<button type="button" data-open-char-class-tree="${escapeHtml(sheetSubclass.id)}" data-char-id="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase btn-gold flex items-center gap-1" title="Abrir árvore radial de 4 quadrantes da Subclasse ${escapeHtml(sheetSubclass.name)}">
-                                <iconify-icon icon="game-icons:compass"></iconify-icon>
-                                <span>Abrir Subclasse</span>
-                              </button>
-                              ${
-                                canEdit
-                                  ? `<button type="button" data-open-subclass-inheritance="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase ${char.subclassInheritance?.otherClassId ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1" title="Configurar Herança Opcional de outra Classe Base (Troca de 1 Efeito ou 1 Habilidade)">
-                                      <iconify-icon icon="game-icons:dna2" class="text-purple-400"></iconify-icon>
-                                      <span>Herança Opcional</span>
-                                    </button>`
-                                  : ''
-                              }`
+                          canEdit && sheetBaseClass
+                            ? `<button type="button" data-open-subclass-config="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase ${sheetSubclass ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1" title="Configurar troca 1-por-1 de efeito e habilidade herdada da Subclasse">
+                                <iconify-icon icon="game-icons:cycle"></iconify-icon>
+                                <span>${sheetSubclass ? 'Configurar Subclasse' : 'Escolher Subclasse'}</span>
+                              </button>`
                             : ''
                         }
                       </div>`
@@ -2869,53 +3215,111 @@
               </div>
               ${
                 charLvl >= 15 && sheetSubclass
-                  ? `<div class="p-2 rounded-lg bg-black/40 border border-purple-500/25 space-y-1">
-                      <div class="flex items-center justify-between text-[10px] font-mono">
-                        <span class="font-bold gold-title">EFEITO DE SUBCLASSE (ATIVO)</span>
-                        <span class="text-purple-300">${computeSkillTreeProgress(char, sheetSubclass).spentPoints} pts nos nós</span>
-                      </div>
-                      ${
-                        sheetSubclass.completionDescription
-                          ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(sheetSubclass.completionDescription)}</p>`
-                          : ''
-                      }
-                      ${
-                        formatModPillsHtml(sheetSubclass.completionEffects)
-                          ? `<div class="flex flex-wrap gap-1 pt-0.5">${formatModPillsHtml(sheetSubclass.completionEffects)}</div>`
-                          : ''
-                      }
-                      ${
-                        (() => {
-                          if (!char.subclassInheritance?.otherClassId) return '';
-                          const otherCls = (state.classes || []).find((c) => c && c.id === char.subclassInheritance.otherClassId);
-                          if (!otherCls) return '';
-                          const swapped =
-                            char.subclassInheritance.replacedEffectIndex !== null &&
-                            char.subclassInheritance.inheritedEffect;
-                          const inhNode = otherCls.nodes?.find(
-                            (n) => n && n.id === char.subclassInheritance.inheritedNodeId
-                          );
-                          return `
-                            <div class="mt-2 p-2 rounded-lg bg-black/60 border border-purple-500/40 space-y-1 text-[11px]">
-                              <div class="flex items-center justify-between font-mono font-bold text-[10px] text-purple-300">
-                                <span class="flex items-center gap-1"><iconify-icon icon="game-icons:dna2"></iconify-icon> HERANÇA DE CLASSE (${escapeHtml(otherCls.name)})</span>
-                                <span class="text-emerald-400">Ativa</span>
+                  ? (() => {
+                      const subSlots = getNormalizedClassSlots(sheetSubclass);
+                      const chosenSubIdx = sheetSubInfo.selectedSubclassSlotIndex ?? 0;
+                      const chosenSubSlot = subSlots[chosenSubIdx] || { description: '', effects: [] };
+                      const chosenSubPills = formatModPillsHtml(chosenSubSlot.effects);
+                      const inhNode = sheetSubInfo.inheritedNode;
+                      const availPts = Number(char.skillPoints || 0);
+                      const masterFree = isEffectiveMaster();
+
+                      let inhCardHtml = '';
+                      if (inhNode) {
+                        const ns = getCharacterSkillNodeState(char, inhNode);
+                        const cat = String(inhNode.category || 'TALENTO').toUpperCase();
+                        const isTal = cat === 'TALENTO';
+                        const mult = isTal ? Math.max(1, ns.rank) : 1;
+                        const statusText = isTal
+                          ? `Nível ${ns.rank}/${ns.maxRanks} (${ns.costPerRank} pt/nível)`
+                          : !ns.unlocked
+                          ? `Bloqueada (${ns.unlockCost} pt p/ liberar)`
+                          : ns.maxUpgrades > 0
+                          ? `Liberada • Melhoria ${ns.upgrades}/${ns.maxUpgrades}`
+                          : 'Liberada';
+                        const nodeMods = (inhNode.effects || [])
+                          .map((ef) => ({
+                            ...ef,
+                            value: Number((Number(ef.value || 0) * mult).toFixed(2)),
+                          }));
+                        const nodePills = formatModPillsHtml(nodeMods);
+
+                        const actionBtns = [];
+                        if (canEdit) {
+                          const idAttrs = `data-tree-id="${escapeHtml(sheetSubclass.id)}" data-char-id="${escapeHtml(char.id)}"`;
+                          if (isTal) {
+                            if (ns.rank < ns.maxRanks) {
+                              const ok = availPts >= ns.costPerRank || masterFree;
+                              actionBtns.push(
+                                `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">${ns.rank === 0 ? 'Liberar' : '+ Melhorar'} (-${ns.costPerRank} pt${ns.costPerRank !== 1 ? 's' : ''})</button>`
+                              );
+                            }
+                            if (ns.rank > 0) {
+                              actionBtns.push(
+                                `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
+                              );
+                            }
+                          } else if (!ns.unlocked) {
+                            const ok = availPts >= ns.unlockCost || masterFree;
+                            actionBtns.push(
+                              `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">Liberar (-${ns.unlockCost} pt${ns.unlockCost !== 1 ? 's' : ''})</button>`
+                            );
+                          } else {
+                            if (ns.upgrades < ns.maxUpgrades) {
+                              const ok = availPts >= ns.upgradeCost || masterFree;
+                              actionBtns.push(
+                                `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">+ Melhorar (-${ns.upgradeCost} pt${ns.upgradeCost !== 1 ? 's' : ''})</button>`
+                              );
+                            }
+                            actionBtns.push(
+                              `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
+                            );
+                          }
+                        }
+
+                        const toggleHtml = ns.unlocked
+                          ? canEdit
+                            ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                                <input type="checkbox" data-toggle-skill-node="${escapeHtml(inhNode.id)}" data-char-id="${escapeHtml(char.id)}" ${ns.enabled ? 'checked' : ''} class="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer" />
+                                <span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>
+                              </label>`
+                            : `<span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>`
+                          : '';
+
+                        inhCardHtml = `
+                          <div class="p-2.5 rounded-lg bg-[#181512] border border-[#c8aa6e]/30 space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>
+                                <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-purple-950/60 text-purple-200 border border-purple-500/35">${escapeHtml(cat)}</span>
+                                <strong class="font-serif-fantasy text-xs app-title">${escapeHtml(inhNode.name)}</strong>
                               </div>
-                              ${
-                                swapped
-                                  ? `<div class="text-sky-300 flex items-center gap-1"><span>🔄 <strong>Efeito Trocado:</strong> +${char.subclassInheritance.inheritedEffect.value}${char.subclassInheritance.inheritedEffect.modifierType === 'PERCENT' ? '%' : ''} ${formatEffectTargetLabel(char.subclassInheritance.inheritedEffect.targetStat)}</span></div>`
-                                  : '<div class="app-muted">Efeitos de Classe: Mantidos originais</div>'
-                              }
-                              ${
-                                inhNode
-                                  ? `<div class="text-amber-300 flex items-center justify-between gap-1"><span>🌱 <strong>Habilidade Herdada:</strong> [${escapeHtml(inhNode.category)}] ${escapeHtml(inhNode.name)}</span> <button type="button" data-open-char-class-tree="${escapeHtml(otherCls.id)}" data-char-id="${escapeHtml(char.id)}" class="text-[10px] text-purple-300 underline hover:text-white">Ver na Árvore</button></div>`
-                                  : ''
-                              }
+                              <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-mono text-amber-300">${escapeHtml(statusText)}</span>
+                                ${toggleHtml}
+                              </div>
                             </div>
-                          `;
-                        })()
+                            ${inhNode.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(inhNode.description)}</p>` : ''}
+                            ${nodePills ? `<div class="flex flex-wrap gap-1">${nodePills}</div>` : ''}
+                            ${actionBtns.length > 0 ? `<div class="flex flex-wrap items-center gap-1.5 pt-1">${actionBtns.join('')}</div>` : ''}
+                          </div>
+                        `;
                       }
-                    </div>`
+
+                      return `
+                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-purple-500/30 space-y-2">
+                          <div class="p-2 rounded-lg bg-[#181512] border border-emerald-500/30 space-y-1">
+                            <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
+                              <span class="text-purple-300">EFEITO ${chosenSubIdx + 1} DE ${escapeHtml(sheetSubclass.name.toUpperCase())}</span>
+                              <span class="px-1.5 py-0.2 rounded text-[9px] bg-emerald-950/50 text-emerald-300 border border-emerald-500/35">NO LUGAR DO EFEITO ${(sheetSubInfo.replacedBaseSlotIndex ?? 0) + 1}</span>
+                            </div>
+                            ${chosenSubSlot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(chosenSubSlot.description)}</p>` : ''}
+                            ${chosenSubPills ? `<div class="flex flex-wrap gap-1 pt-0.5">${chosenSubPills}</div>` : ''}
+                          </div>
+                          ${inhCardHtml}
+                        </div>
+                      `;
+                    })()
                   : ''
               }
             </div>
@@ -2988,7 +3392,7 @@
               return '<p class="app-muted italic text-xs">Nenhuma passiva adquirida nas árvores ainda. Clique em "Abrir Árvore de Habilidades" para explorar e liberar nós.</p>';
             }
             return acquiredPassiveNodes
-              .map(({ tree, node, nodeState }) => {
+              .map(({ tree, node, nodeState, isInherited }) => {
                 const cat = String(node.category || 'PASSIVA').toUpperCase();
                 const rankBadge = nodeState.maxUpgrades > 0
                   ? `Melhoria ${nodeState.upgrades}/${nodeState.maxUpgrades}`
@@ -3006,6 +3410,7 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-500/15 gold-title border border-amber-500/30">${escapeHtml(cat)}${node.subtype ? ` - ${escapeHtml(node.subtype.toUpperCase())}` : ''}</span>
+                        ${isInherited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>' : ''}
                         <strong class="font-serif-fantasy font-bold app-title">${escapeHtml(node.name)}</strong>
                         <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/35">${escapeHtml(rankBadge)}</span>
                         <span class="text-[10px] font-mono app-muted">(${escapeHtml(tree.name)})</span>
@@ -3044,8 +3449,9 @@
     const visibleTrees = getVisibleSkillTrees();
     const visibleClasses = getVisibleClasses();
     const canManage = canManageSkillTrees();
+    // Subclasse não entra como árvore completa no dropdown radial (apenas a Classe Base equipada, ou listagem para Mestre sem ficha/preview)
     const eqClasses = char ? getCharacterEquippedClasses(char) : [];
-    const classesToInclude = canManage ? visibleClasses : eqClasses.length > 0 ? eqClasses : visibleClasses;
+    const classesToInclude = !char && canManage ? visibleClasses : eqClasses.length > 0 ? eqClasses : (canManage ? visibleClasses : []);
     const seen = new Set();
     const combined = [];
     for (const c of classesToInclude) {
@@ -3054,11 +3460,11 @@
         combined.push(c);
       }
     }
-    if (char?.subclassInheritance?.otherClassId) {
-      const otherCls = (state.classes || []).find((c) => c && c.id === char.subclassInheritance.otherClassId);
-      if (otherCls && otherCls.id && !seen.has(otherCls.id)) {
-        seen.add(otherCls.id);
-        combined.unshift(otherCls);
+    if (canManage && state.activeSkillTreeId && !seen.has(state.activeSkillTreeId)) {
+      const explicitCls = visibleClasses.find((c) => c && c.id === state.activeSkillTreeId);
+      if (explicitCls) {
+        seen.add(explicitCls.id);
+        combined.unshift(explicitCls);
       }
     }
     for (const t of visibleTrees) {
@@ -3075,24 +3481,30 @@
     if (!char || char.isEnemy) return false;
     const normTreeId = String(tree.id || '').trim();
     if (!normTreeId) return false;
-    const isSub = Boolean(tree.isSubclass);
-    const charLvl = Number(char.level || 1);
     const normClassId = String(char.classId || '').trim();
-    const normSubId = String(char.subclassId || '').trim();
-    const eqList = typeof getCharacterEquippedClasses === 'function' ? getCharacterEquippedClasses(char) : [];
-    const inEqList = eqList.some((c) => c && String(c.id || '').trim() === normTreeId);
+    if (normClassId === normTreeId) return true;
 
-    if (isSub) {
-      if (charLvl < 15) return false;
-      return normSubId === normTreeId || inEqList;
-    }
-
-    const isInheritedNode =
+    const subInfo = getCharacterSubclassInfo(char);
+    if (
       node &&
-      String(char.subclassInheritance?.otherClassId || '').trim() === normTreeId &&
-      String(char.subclassInheritance?.inheritedNodeId || '').trim() === String(node.id || '').trim();
-
-    return normClassId === normTreeId || inEqList || Boolean(isInheritedNode);
+      subInfo.isActive &&
+      subInfo.subclass &&
+      subInfo.inheritedNode &&
+      String(subInfo.subclass.id || '').trim() === normTreeId &&
+      String(subInfo.inheritedNode.id || '').trim() === String(node.id || '').trim()
+    ) {
+      return true;
+    }
+    if (
+      node &&
+      node._inheritedFromClassId &&
+      subInfo.isActive &&
+      subInfo.inheritedNode &&
+      String(subInfo.inheritedNode.id || '').trim() === String(node.id || '').trim()
+    ) {
+      return true;
+    }
+    return false;
   }
 
   function openSkillTreeModal(charId = null, treeId = null) {
@@ -3204,6 +3616,9 @@
       meta = `${sub}${stateTxt}${upg}`;
     }
 
+    const inhBadge = node._inheritedFromClassName ? '<span class="sk-tag">HERDADA</span>' : '';
+    const ownerTreeId = node._inheritedFromClassId || tree.id;
+
     const cls = [
       'sk-slot',
       ns.isAcquired ? 'is-acquired' : 'is-locked',
@@ -3220,13 +3635,13 @@
         tabindex="0"
         data-st-slot="${escapeHtml(node.id)}"
         data-skill-node-card="${escapeHtml(node.id)}"
-        data-tree-id="${escapeHtml(tree.id)}"
-        ${canManageTrees ? 'draggable="true"' : ''}
+        data-tree-id="${escapeHtml(ownerTreeId)}"
+        ${canManageTrees && !node._inheritedFromClassId ? 'draggable="true"' : ''}
       >
         <span class="sk-slot-ic"><iconify-icon icon="${quad.icon}"></iconify-icon></span>
         <span class="sk-slot-body">
           <span class="sk-slot-name" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</span>
-          <span class="sk-slot-meta">${meta}</span>
+          <span class="sk-slot-meta">${inhBadge}${meta}</span>
         </span>
       </div>
     `;
@@ -3292,31 +3707,74 @@
     const pct = Math.max(0, Math.min(100, progress.percent));
     const offset = (C * (1 - pct / 100)).toFixed(2);
     const isCls = isClassContainer(tree);
-    const isSub = Boolean(tree.isSubclass);
     const isEquippedOnChar = activeChar ? isClassContainerEquippedOnChar(activeChar, tree) : true;
     const isCoreEffectActive = isCls ? isEquippedOnChar : progress.isComplete;
-    const coreTitle = isCls
-      ? isSub
-        ? 'Efeito de Subclasse'
-        : 'Efeito de Classe'
-      : 'Efeito de Árvore Completa (100%)';
+    const coreTitle = isCls ? 'Efeitos de Classe (1 & 2)' : 'Efeito de Árvore Completa (100%)';
     const coreBadgeText = isCls
       ? isEquippedOnChar
         ? 'ATIVO NA FICHA'
-        : isSub && Number(activeChar?.level || 1) < 15
-        ? 'REQUER NV. 15'
         : 'AO ESCOLHER'
       : progress.isComplete
       ? 'ATIVO'
       : 'BLOQUEADO';
-    const subLabel = isCls ? (isSub ? 'SUBCLASSE' : 'CLASSE') : 'COMPLETA';
+    const subLabel = isCls ? 'CLASSE' : 'COMPLETA';
 
-    const effects = (tree.completionEffects || [])
-      .map(
-        (ef) =>
-          `<span class="sk-mod">${escapeHtml(formatEffectTargetLabel(ef.targetStat))}: ${skFormatSignedValue(ef.value, ef.modifierType)}</span>`
-      )
-      .join('');
+    let coreBodyHtml = '';
+    if (isCls) {
+      const slots = getNormalizedClassSlots(tree);
+      const subInfo = activeChar && isEquippedOnChar ? getCharacterSubclassInfo(activeChar) : null;
+      coreBodyHtml = slots
+        .map((slot, idx) => {
+          const isReplaced = Boolean(subInfo?.hasValidSlotSwap && subInfo.replacedBaseSlotIndex === idx);
+          const slotMods = (slot.effects || [])
+            .map(
+              (ef) =>
+                `<span class="sk-mod">${escapeHtml(formatEffectTargetLabel(ef.targetStat))}: ${skFormatSignedValue(ef.value, ef.modifierType)}</span>`
+            )
+            .join('');
+          return `
+            <div class="sk-core-effect-desc" style="margin-top:4px; ${isReplaced ? 'opacity:0.5; text-decoration:line-through;' : ''}">
+              <strong>Efeito ${idx + 1}${isReplaced ? ' (Substituído)' : ''}:</strong> ${escapeHtml(slot.description || '')}
+            </div>
+            ${slotMods ? `<div class="sk-mod-list" style="${isReplaced ? 'opacity:0.5;' : ''}">${slotMods}</div>` : ''}
+          `;
+        })
+        .join('');
+      if (subInfo?.hasValidSlotSwap && subInfo.subclass) {
+        const subSlots = getNormalizedClassSlots(subInfo.subclass);
+        const activeSubSlot = subSlots[subInfo.selectedSubclassSlotIndex] || { description: '', effects: [] };
+        const subMods = (activeSubSlot.effects || [])
+          .map(
+            (ef) =>
+              `<span class="sk-mod">${escapeHtml(formatEffectTargetLabel(ef.targetStat))}: ${skFormatSignedValue(ef.value, ef.modifierType)}</span>`
+          )
+          .join('');
+        coreBodyHtml += `
+          <div class="sk-core-effect-desc" style="margin-top:6px; color:#c8aa6e;">
+            <strong>Subclasse (${escapeHtml(subInfo.subclass.name)} — Efeito ${subInfo.selectedSubclassSlotIndex + 1}):</strong> ${escapeHtml(activeSubSlot.description || '')}
+          </div>
+          ${subMods ? `<div class="sk-mod-list">${subMods}</div>` : ''}
+        `;
+      }
+    } else {
+      const effects = (tree.completionEffects || [])
+        .map(
+          (ef) =>
+            `<span class="sk-mod">${escapeHtml(formatEffectTargetLabel(ef.targetStat))}: ${skFormatSignedValue(ef.value, ef.modifierType)}</span>`
+        )
+        .join('');
+      coreBodyHtml = `
+        ${tree.completionDescription ? `<div class="sk-core-effect-desc">${escapeHtml(tree.completionDescription)}</div>` : ''}
+        ${
+          effects
+            ? `<div class="sk-mod-list">${effects}</div>`
+            : !tree.completionDescription
+            ? '<div class="sk-core-effect-empty">Nenhum efeito configurado.</div>'
+            : ''
+        }
+      `;
+    }
+
     return `
       <div class="sk-core">
         <div class="sk-core-medallion ${isCoreEffectActive ? 'is-complete' : ''}">
@@ -3340,14 +3798,7 @@
             <span class="sk-core-effect-title">${coreTitle}</span>
             <span class="sk-badge ${isCoreEffectActive ? '' : 'sk-badge-muted'}">${coreBadgeText}</span>
           </div>
-          ${tree.completionDescription ? `<div class="sk-core-effect-desc">${escapeHtml(tree.completionDescription)}</div>` : ''}
-          ${
-            effects
-              ? `<div class="sk-mod-list">${effects}</div>`
-              : !tree.completionDescription
-              ? '<div class="sk-core-effect-empty">Nenhum efeito configurado.</div>'
-              : ''
-          }
+          ${coreBodyHtml}
           <div class="sk-core-progress">${
             isCls
               ? `${progress.acquiredSteps}/${progress.totalSteps} etapas • ${progress.spentPoints} pts investidos`
@@ -3386,26 +3837,23 @@
       : `Bloqueada • Liberação: ${ns.unlockCost} pt(s)${ns.maxUpgrades > 0 ? ` • ${ns.maxUpgrades} melhoria(s)` : ''}`;
 
     // Ações respeitando permissões do dono da ficha / Mestre
-    const isClsContainer = isClassContainer(tree);
-    const isSubContainer = Boolean(tree.isSubclass);
+    const effectiveTreeId = node._inheritedFromClassId || tree.id;
+    const isClsContainer = isClassContainer(tree) || Boolean(node._inheritedFromClassId);
     const isEquippedClassOnChar = isClassContainerEquippedOnChar(char, tree, node);
 
     let actionsHtml = '';
     if (char && canEditChar && !isEquippedClassOnChar) {
-      const isOtherInhClass = String(char?.subclassInheritance?.otherClassId || '').trim() === String(tree.id || '').trim();
-      const subLockedByLevel = isSubContainer && Number(char.level || 1) < 15;
-      const canQuickEquip = !isOtherInhClass && !subLockedByLevel;
-      const noteText = isOtherInhClass
-        ? `Apenas a habilidade herdada desta classe (${escapeHtml(tree.name)}) pode ser adquirida na ficha de ${escapeHtml(char.name)}.`
-        : subLockedByLevel
-        ? 'Subclasse desbloqueia apenas no Nível 15.'
-        : `Selecione esta ${isSubContainer ? 'Subclasse' : 'Classe'} na ficha de ${escapeHtml(char.name)} para adquirir seus nós.`;
-      const quickEquipBtnHtml = canQuickEquip
-        ? `<button type="button" class="sk-act-btn" data-st-equip-vocation="${escapeHtml(tree.id)}" data-vocation-kind="${isSubContainer ? 'SUBCLASS' : 'CLASS'}" data-char-id="${escapeHtml(char.id)}">Equipar ${isSubContainer ? 'Subclasse' : 'Classe'} na Ficha</button>`
+      const subInfo = getCharacterSubclassInfo(char);
+      const isCharSubclassTree = subInfo.isActive && subInfo.subclass && String(subInfo.subclass.id) === String(tree.id);
+      const noteText = isCharSubclassTree
+        ? `Apenas a habilidade herdada escolhida na configuração de Subclasse pode ser adquirida na ficha de ${escapeHtml(char.name)}.`
+        : `Selecione esta Classe na ficha de ${escapeHtml(char.name)} para adquirir seus nós.`;
+      const quickEquipBtnHtml = !isCharSubclassTree
+        ? `<button type="button" class="sk-act-btn" data-st-equip-vocation="${escapeHtml(tree.id)}" data-vocation-kind="CLASS" data-char-id="${escapeHtml(char.id)}">Equipar Classe na Ficha</button>`
         : '';
       actionsHtml = `<div class="sk-insp-actions"><div class="sk-act-note">${noteText}</div>${quickEquipBtnHtml}</div>`;
     } else if (char && canEditChar) {
-      const idAttrs = `data-tree-id="${escapeHtml(tree.id)}" data-char-id="${escapeHtml(char.id)}"`;
+      const idAttrs = `data-tree-id="${escapeHtml(effectiveTreeId)}" data-char-id="${escapeHtml(char.id)}"`;
       const buttons = [];
       let refundPts = 0;
       let canRefund = false;
@@ -3464,7 +3912,7 @@
       actionsHtml = `<div class="sk-insp-actions">${toggleHtml}${buttons.join('')}</div>`;
     }
 
-    const toolsHtml = canManageTrees
+    const toolsHtml = canManageTrees && !node._inheritedFromClassId
       ? `<div class="sk-insp-tools">
           <button type="button" class="sk-btn" data-clone-skill-node="${escapeHtml(node.id)}" data-tree-id="${escapeHtml(tree.id)}" title="Duplicar nó"><iconify-icon icon="game-icons:files"></iconify-icon><span>Duplicar</span></button>
           <button type="button" class="sk-btn" data-edit-skill-node="${escapeHtml(node.id)}" data-tree-id="${escapeHtml(tree.id)}" title="Editar nó"><iconify-icon icon="game-icons:quill-ink"></iconify-icon><span>Editar</span></button>
@@ -3478,9 +3926,10 @@
           <div class="sk-insp-cat">
             <span class="sk-badge">${escapeHtml(cat)}</span>
             ${node.subtype ? `<span class="sk-badge sk-badge-muted">${escapeHtml(String(node.subtype).toUpperCase())}</span>` : ''}
+            ${node._inheritedFromClassName ? '<span class="sk-badge">HERDADA VIA SUBCLASSE</span>' : ''}
           </div>
           <div class="sk-insp-name">${escapeHtml(node.name)}</div>
-          <div class="sk-insp-tree">${isClsContainer ? (isSubContainer ? 'Subclasse' : 'Classe') : 'Árvore'}: ${escapeHtml(tree.name)}</div>
+          <div class="sk-insp-tree">${node._inheritedFromClassName ? `Herdada de: ${escapeHtml(node._inheritedFromClassName)}` : `${isClsContainer ? 'Classe' : 'Árvore'}: ${escapeHtml(tree.name)}`}</div>
         </div>
         <button type="button" class="sk-insp-close" data-st-inspector-close title="Fechar painel">✕</button>
       </div>
@@ -3537,7 +3986,8 @@
       return;
     }
     if (tip.dataset.nodeId !== nodeId || tip.classList.contains('hidden')) {
-      const tree = findProgressionContainerById(state.activeSkillTreeId);
+      const ownerTreeId = slotEl.getAttribute('data-tree-id') || state.activeSkillTreeId;
+      const tree = findProgressionContainerById(ownerTreeId);
       const node = (tree?.nodes || []).find((n) => n.id === nodeId);
       if (!node) return;
       tip.innerHTML = skBuildTooltipHtml(node);
@@ -3725,9 +4175,9 @@
 
     const progress = computeSkillTreeProgress(activeChar, activeTree);
     const activeIsCls = isClassContainer(activeTree);
-    const activeTypePrefix = activeIsCls ? (activeTree.isSubclass ? 'Subclasse: ' : 'Classe: ') : '';
+    const activeTypePrefix = activeIsCls ? 'Classe: ' : '';
 
-    // Dropdown de árvores e classes/subclasses
+    // Dropdown de árvores e classe equipada
     if (ddLabel) ddLabel.textContent = `${activeTypePrefix}${activeTree.name} — ${progress.percent}%`;
     ddMenu.innerHTML = availableContainers
       .map((t) => {
@@ -3736,15 +4186,11 @@
         const isSel = t.id === activeTree.id;
         const tIsCls = isClassContainer(t);
         const tIcon = tIsCls
-          ? t.isSubclass
-            ? 'game-icons:crowned-heart'
-            : 'game-icons:crested-helmet'
+          ? 'game-icons:crested-helmet'
           : prog.isComplete
           ? 'game-icons:laurel-crown'
           : 'game-icons:family-tree';
-        const tTypeBadge = tIsCls
-          ? `<span class="sk-badge">${t.isSubclass ? 'SUBCLASSE' : 'CLASSE'}</span>`
-          : '';
+        const tTypeBadge = tIsCls ? '<span class="sk-badge">CLASSE</span>' : '';
         return `
           <button type="button" role="option" aria-selected="${isSel}" class="sk-dd-item ${isSel ? 'is-selected' : ''}" data-st-modal-select-tree="${escapeHtml(t.id)}">
             <span class="sk-dd-item-main">
@@ -3765,10 +4211,27 @@
       refundTreeBtn.classList.toggle('hidden', !(progress.spentPoints > 0 && activeChar && canEditChar));
     }
 
-    // Nós ordenados + filtrados pela busca
-    const allNodes = Array.isArray(activeTree.nodes)
+    // Nós ordenados + inclusão direta do 1 nó herdado da Subclasse na árvore da Classe Base do personagem
+    const baseNodes = Array.isArray(activeTree.nodes)
       ? [...activeTree.nodes].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
       : [];
+    const activeSubInfo = activeChar ? getCharacterSubclassInfo(activeChar) : null;
+    if (
+      activeIsCls &&
+      activeChar &&
+      String(activeChar.classId || '') === String(activeTree.id || '') &&
+      activeSubInfo?.isActive &&
+      activeSubInfo.subclass &&
+      activeSubInfo.inheritedNode &&
+      !baseNodes.some((n) => n.id === activeSubInfo.inheritedNode.id)
+    ) {
+      baseNodes.push({
+        ...activeSubInfo.inheritedNode,
+        _inheritedFromClassId: activeSubInfo.subclass.id,
+        _inheritedFromClassName: activeSubInfo.subclass.name,
+      });
+    }
+    const allNodes = baseNodes;
     const nodes = allNodes.filter((n) => doesSkillNodeMatchFilter(n, activeChar, searchQ, 'ALL'));
 
     if (state.skillTreeSelectedNodeId && !allNodes.some((n) => n.id === state.skillTreeSelectedNodeId)) {
@@ -3857,18 +4320,14 @@
 
     const isCls = isClassContainer(tree);
     if (isCls) {
-      const isSub = Boolean(tree.isSubclass);
-      if (isSub && Number(char.level || 1) < 15) {
-        showToast('Subclasses exigem Nível 15 ou superior!', 'warning');
-        return;
-      }
       const equipped = isClassContainerEquippedOnChar(char, tree, node);
       if (!equipped) {
-        const isOtherInhClass = String(char.subclassInheritance?.otherClassId || '').trim() === String(tree.id || '').trim();
+        const subInfo = getCharacterSubclassInfo(char);
+        const isCharSubclassTree = subInfo.isActive && subInfo.subclass && String(subInfo.subclass.id) === String(tree.id);
         showToast(
-          isOtherInhClass
-            ? `Apenas a habilidade herdada desta classe pode ser adquirida na ficha de ${char.name}!`
-            : `Selecione "${tree.name}" como sua ${isSub ? 'Subclasse' : 'Classe'} na ficha antes de liberar nós nela!`,
+          isCharSubclassTree
+            ? `Apenas a habilidade herdada escolhida na Subclasse pode ser adquirida na ficha de ${char.name}!`
+            : `Selecione "${tree.name}" como sua Classe na ficha antes de liberar nós nela!`,
           'warning'
         );
         return;
@@ -4209,47 +4668,22 @@
     if (isClsInput) isClsInput.value = isClassMode ? 'true' : 'false';
 
     document.getElementById('skill-tree-form-modal-title').textContent = existing
-      ? `Editar ${isClassMode ? (existing.isSubclass ? 'Subclasse' : 'Classe') : 'Árvore'}: ${existing.name}`
+      ? `Editar ${isClassMode ? 'Classe' : 'Árvore'}: ${existing.name}`
       : isClassMode
-      ? 'Nova Classe / Subclasse'
+      ? 'Nova Classe'
       : 'Nova Árvore de Habilidades';
 
     const nameLabel = document.getElementById('st-form-name-label');
-    if (nameLabel) nameLabel.textContent = isClassMode ? 'Nome da Classe / Subclasse' : 'Nome da Árvore';
+    if (nameLabel) nameLabel.textContent = isClassMode ? 'Nome da Classe' : 'Nome da Árvore';
     const hiddenLabel = document.getElementById('st-form-hidden-label');
     if (hiddenLabel) hiddenLabel.textContent = isClassMode ? 'Ocultar Classe para Jogadores' : 'Ocultar Árvore para Jogadores';
     const descLabel = document.getElementById('st-form-desc-label');
     if (descLabel) descLabel.textContent = isClassMode ? 'Descrição / Tema da Classe' : 'Descrição / Tema da Árvore';
 
-    const subWrap = document.getElementById('st-form-subclass-wrap');
-    const subCheck = document.getElementById('st-form-is-subclass');
-    if (subWrap) subWrap.classList.toggle('hidden', !isClassMode);
-    if (subCheck) subCheck.checked = Boolean(existing?.isSubclass);
-
-    const coreTitle = document.getElementById('st-form-core-title');
-    const coreSubtitle = document.getElementById('st-form-core-subtitle');
-    const coreBtnLabel = document.getElementById('st-form-core-btn-label');
-    const coreDescLabel = document.getElementById('st-form-core-desc-label');
-    const coreModsLabel = document.getElementById('st-form-core-mods-label');
-    if (coreTitle) {
-      coreTitle.textContent = isClassMode ? 'EFEITO DE CLASSE / SUBCLASSE' : 'EFEITO DE ÁRVORE COMPLETA (100%)';
-    }
-    if (coreSubtitle) {
-      coreSubtitle.textContent = isClassMode
-        ? 'Aplicado automaticamente na ficha assim que o personagem escolhe esta Classe ou Subclasse (não precisa completar 100% dos nós).'
-        : 'Ativado automaticamente em dourado quando o personagem investir 20 pontos de talento nesta árvore.';
-    }
-    if (coreBtnLabel) {
-      coreBtnLabel.textContent = isClassMode ? '＋ Modificador de Classe' : '＋ Efeito se Completa';
-    }
-    if (coreDescLabel) {
-      coreDescLabel.textContent = isClassMode
-        ? 'Descrição Textual do Efeito de Classe / Subclasse (Opcional)'
-        : 'Descrição Textual do Bônus de 100% (Opcional)';
-    }
-    if (coreModsLabel) {
-      coreModsLabel.textContent = isClassMode ? 'EFEITOS DE CLASSE (FLAT / %)' : 'EFEITOS SE COMPLETA (FLAT / %)';
-    }
+    const treeCoreSection = document.getElementById('st-form-tree-core-section');
+    const classSlotsSection = document.getElementById('st-form-class-slots-section');
+    if (treeCoreSection) treeCoreSection.classList.toggle('hidden', isClassMode);
+    if (classSlotsSection) classSlotsSection.classList.toggle('hidden', !isClassMode);
 
     const delLabel = document.getElementById('btn-delete-skill-tree-label');
     const saveLabel = document.getElementById('btn-save-skill-tree-label');
@@ -4268,10 +4702,39 @@
       effects.forEach((ef) => listEl.appendChild(createSkillTreeCompletionEffectRowElement(ef)));
     }
 
+    const clsSlots = getNormalizedClassSlots(existing);
+    const slot1DescInput = document.getElementById('st-form-cls-slot1-desc');
+    const slot2DescInput = document.getElementById('st-form-cls-slot2-desc');
+    const slot1ListEl = document.getElementById('st-cls-slot1-effects-list');
+    const slot2ListEl = document.getElementById('st-cls-slot2-effects-list');
+    if (slot1DescInput) slot1DescInput.value = clsSlots[0]?.description || '';
+    if (slot2DescInput) slot2DescInput.value = clsSlots[1]?.description || '';
+    if (slot1ListEl) {
+      slot1ListEl.innerHTML = '';
+      (clsSlots[0]?.effects || []).forEach((ef) => slot1ListEl.appendChild(createSkillTreeCompletionEffectRowElement(ef)));
+    }
+    if (slot2ListEl) {
+      slot2ListEl.innerHTML = '';
+      (clsSlots[1]?.effects || []).forEach((ef) => slot2ListEl.appendChild(createSkillTreeCompletionEffectRowElement(ef)));
+    }
+
     const delBtn = document.getElementById('btn-delete-skill-tree');
     if (delBtn) delBtn.classList.toggle('hidden', !existing);
 
     openModal('modal-skill-tree-form');
+  }
+
+  function collectEffectRowsFromContainer(selector) {
+    const list = [];
+    document.querySelectorAll(`${selector} .st-completion-effect-row`).forEach((row) => {
+      const targetStat = row.querySelector('[data-st-comp-target]')?.value;
+      const modifierType = row.querySelector('[data-st-comp-type]')?.value || 'FLAT';
+      const valRaw = Number(row.querySelector('[data-st-comp-val]')?.value || 0);
+      if (targetStat && Number.isFinite(valRaw) && valRaw !== 0) {
+        list.push({ targetStat, modifierType, value: valRaw });
+      }
+    });
+    return list;
   }
 
   function handleSkillTreeFormSubmit(e) {
@@ -4280,30 +4743,38 @@
 
     const treeId = document.getElementById('st-form-id')?.value.trim();
     const isClassMode = document.getElementById('st-form-is-class-mode')?.value === 'true';
-    const isSubclass = isClassMode && Boolean(document.getElementById('st-form-is-subclass')?.checked);
     const name =
       document.getElementById('st-form-name')?.value.trim() ||
       (isClassMode ? 'Classe Sem Nome' : 'Árvore Sem Nome');
     const description = document.getElementById('st-form-desc')?.value.trim() || '';
     const hiddenForPlayers = Boolean(document.getElementById('st-form-hidden')?.checked);
-    const completionDescription = document.getElementById('st-form-completion-desc')?.value.trim() || '';
 
-    const completionEffects = [];
-    document.querySelectorAll('#st-completion-effects-list .st-completion-effect-row').forEach((row) => {
-      const targetStat = row.querySelector('[data-st-comp-target]')?.value;
-      const modifierType = row.querySelector('[data-st-comp-type]')?.value || 'FLAT';
-      const valRaw = Number(row.querySelector('[data-st-comp-val]')?.value || 0);
-      if (targetStat && Number.isFinite(valRaw) && valRaw !== 0) {
-        completionEffects.push({ targetStat, modifierType, value: valRaw });
-      }
-    });
+    let completionDescription = '';
+    let completionEffects = [];
+    let classEffectsSlots = null;
+
+    if (isClassMode) {
+      const s1Desc = document.getElementById('st-form-cls-slot1-desc')?.value.trim() || '';
+      const s2Desc = document.getElementById('st-form-cls-slot2-desc')?.value.trim() || '';
+      const s1Effs = collectEffectRowsFromContainer('#st-cls-slot1-effects-list');
+      const s2Effs = collectEffectRowsFromContainer('#st-cls-slot2-effects-list');
+      classEffectsSlots = [
+        { description: s1Desc, effects: s1Effs },
+        { description: s2Desc, effects: s2Effs },
+      ];
+      completionEffects = [...s1Effs, ...s2Effs];
+      completionDescription = [s1Desc, s2Desc].filter(Boolean).join(' • ');
+    } else {
+      completionDescription = document.getElementById('st-form-completion-desc')?.value.trim() || '';
+      completionEffects = collectEffectRowsFromContainer('#st-completion-effects-list');
+    }
 
     commitMutation(
       (st, toasts) => {
         if (!Array.isArray(st.skillTrees)) st.skillTrees = [];
         if (!Array.isArray(st.classes)) st.classes = [];
         const collection = isClassMode ? st.classes : st.skillTrees;
-        const label = isClassMode ? (isSubclass ? 'Subclasse' : 'Classe') : 'Árvore';
+        const label = isClassMode ? 'Classe' : 'Árvore';
 
         if (treeId) {
           const target = findProgressionContainerById(treeId, st);
@@ -4313,7 +4784,8 @@
           target.hiddenForPlayers = hiddenForPlayers;
           if (isClassContainer(target, st)) {
             target.isClassEntity = true;
-            target.isSubclass = isSubclass;
+            delete target.isSubclass;
+            target.classEffectsSlots = classEffectsSlots;
           }
           target.completionDescription = completionDescription;
           target.completionEffects = completionEffects;
@@ -4326,7 +4798,7 @@
             description,
             hiddenForPlayers,
             isClassEntity: isClassMode,
-            isSubclass: isClassMode ? isSubclass : false,
+            ...(isClassMode ? { classEffectsSlots } : {}),
             completionDescription,
             completionEffects,
             nodes: [],
@@ -4349,7 +4821,7 @@
           ? 'CLASS_CREATE'
           : 'SKILL_TREE_CREATE',
         targetEntity: `${isClassMode ? 'Classe' : 'Árvore'}: ${name}`,
-        summary: `${isClassMode ? 'Classe/Subclasse' : 'Árvore de Habilidades'} "${name}" salva.`,
+        summary: `${isClassMode ? 'Classe' : 'Árvore de Habilidades'} "${name}" salva.`,
       }
     );
 
@@ -4365,11 +4837,18 @@
     commitMutation(
       (st, toasts) => {
         if (isCls) {
-          st.classes = (st.classes || []).filter((c) => c.id !== treeId);
           for (const ch of st.characters || []) {
-            if (ch.classId === treeId) ch.classId = null;
-            if (ch.subclassId === treeId) ch.subclassId = null;
+            if (ch.subclassId === treeId) {
+              refundCharacterSubclassInheritedNode(ch, st);
+              ch.subclassId = null;
+              ch.subclassConfig = null;
+            }
+            if (ch.classId === treeId) {
+              refundAndResetContainerNodes(ch, tree);
+              ch.classId = null;
+            }
           }
+          st.classes = (st.classes || []).filter((c) => c.id !== treeId);
         } else {
           st.skillTrees = (st.skillTrees || []).filter((t) => t.id !== treeId);
         }
@@ -4648,7 +5127,7 @@
     const origTree = findProgressionContainerById(treeId);
     if (!origTree) return;
     const isCls = isClassContainer(origTree);
-    const label = isCls ? (origTree.isSubclass ? 'Subclasse' : 'Classe') : 'Árvore';
+    const label = isCls ? 'Classe' : 'Árvore';
 
     const clonedTreeName = `${origTree.name || `${label} Sem Nome`} (Cópia)`;
 

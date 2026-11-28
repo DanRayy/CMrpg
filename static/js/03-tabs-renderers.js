@@ -196,11 +196,9 @@
       }
     } else {
       const { race: cardRace, subrace: cardSubrace } = getCharacterRaceAndSubrace(char);
-      const cardBaseCls = char.classId ? (state.classes || []).find((c) => c && c.id === char.classId && !c.isSubclass) : null;
-      const cardSubCls =
-        Number(char.level || 1) >= 15 && char.subclassId
-          ? (state.classes || []).find((c) => c && c.id === char.subclassId && Boolean(c.isSubclass))
-          : null;
+      const subInfoCard = getCharacterSubclassInfo(char);
+      const cardBaseCls = subInfoCard.baseClass;
+      const cardSubCls = subInfoCard.isActive ? subInfoCard.subclass : null;
       const racePart = cardRace ? (cardSubrace ? `${cardRace.name} / ${cardSubrace.name}` : cardRace.name) : '';
       const clsPart = cardBaseCls ? (cardSubCls ? `${cardBaseCls.name} / ${cardSubCls.name}` : cardBaseCls.name) : (cardSubCls ? cardSubCls.name : '');
       const subtitleText = [racePart, clsPart, ownerLabel].filter(Boolean).join(' • ');
@@ -2292,13 +2290,12 @@
         ? categoriesMeta.filter((c) => c.key === catFilter)
         : categoriesMeta;
 
-    const entityLabel = isClassesMode ? (activeTree.isSubclass ? 'Subclasse' : 'Classe') : 'Árvore';
+    const entityLabel = isClassesMode ? 'Classe' : 'Árvore';
     const coreEffectTitle = isClassesMode
-      ? activeTree.isSubclass
-        ? 'EFEITO DE SUBCLASSE (ATIVO AO ESCOLHER • NV. 15+)'
-        : 'EFEITO DE CLASSE (ATIVO IMEDIATAMENTE NA FICHA)'
+      ? 'EFEITOS DE CLASSE (1 & 2 — ATIVOS NA FICHA)'
       : 'EFEITO DE ÁRVORE COMPLETA (100%)';
-    const coreEffectBadge = isClassesMode ? 'EFEITO IMEDIATO' : 'BÔNUS 100%';
+    const coreEffectBadge = isClassesMode ? '2 EFEITOS' : 'BÔNUS 100%';
+    const activeClassSlots = isClassesMode ? getNormalizedClassSlots(activeTree) : null;
 
     container.innerHTML = `
       <!-- Barra de Abas das Árvores / Classes Cadastradas -->
@@ -2318,17 +2315,8 @@
                     isSelected ? 'btn-gold' : 'app-secondary-btn hover:border-amber-500/40'
                   }"
                 >
-                  <iconify-icon icon="${isClassesMode ? (t.isSubclass ? 'game-icons:crowned-heart' : 'game-icons:crested-helmet') : 'game-icons:family-tree'}"></iconify-icon>
+                  <iconify-icon icon="${isClassesMode ? 'game-icons:crested-helmet' : 'game-icons:family-tree'}"></iconify-icon>
                   <span>${escapeHtml(t.name)}</span>
-                  ${
-                    isClassesMode
-                      ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono ${
-                          t.isSubclass
-                            ? 'bg-purple-900/75 text-purple-200 border border-purple-400/40'
-                            : 'bg-sky-900/75 text-sky-200 border border-sky-400/40'
-                        }">${t.isSubclass ? 'SUBCLASSE NV.15+' : 'CLASSE BASE'}</span>`
-                      : ''
-                  }
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${
                     isSelected ? 'bg-black/25 text-black font-black' : 'bg-black/40 gold-title'
                   }">${nCount} nós</span>
@@ -2405,16 +2393,9 @@
           <div class="space-y-1 max-w-3xl">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="font-serif-fantasy text-xl font-black uppercase gold-title flex items-center gap-2">
-                <iconify-icon icon="${isClassesMode ? (activeTree.isSubclass ? 'game-icons:crowned-heart' : 'game-icons:crested-helmet') : 'game-icons:family-tree'}"></iconify-icon>
+                <iconify-icon icon="${isClassesMode ? 'game-icons:crested-helmet' : 'game-icons:family-tree'}"></iconify-icon>
                 <span>${escapeHtml(activeTree.name)}</span>
               </h3>
-              ${
-                isClassesMode
-                  ? activeTree.isSubclass
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/40">SUBCLASSE (REQUER NÍVEL 15+)</span>`
-                    : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-200 border border-sky-500/40">CLASSE BASE (NÍVEL 1+)</span>`
-                  : ''
-              }
               ${
                 activeTree.hiddenForPlayers || activeTree.ocultarParaJogadores
                   ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40"><iconify-icon icon="game-icons:eyeball"></iconify-icon> Oculta para Jogadores</span>`
@@ -2426,9 +2407,9 @@
             </p>
           </div>
 
-          <!-- Resumo do Efeito Central (100% ou Efeito de Classe) -->
-          <div class="p-3.5 rounded-xl bg-gradient-to-r from-amber-950/40 via-black/50 to-amber-900/30 border border-amber-500/45 min-w-[270px] max-w-md">
-            <div class="flex items-center justify-between gap-2 mb-1">
+          <!-- Resumo do Efeito Central (100% ou 2 Efeitos de Classe) -->
+          <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/35 min-w-[270px] max-w-md space-y-2">
+            <div class="flex items-center justify-between gap-2">
               <span class="font-serif-fantasy font-black text-[11px] uppercase gold-title flex items-center gap-1.5">
                 <iconify-icon icon="game-icons:laurel-crown"></iconify-icon>
                 <span>${coreEffectTitle}</span>
@@ -2436,17 +2417,45 @@
               <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-black bg-amber-500/20 text-amber-300 border border-amber-400/40">${coreEffectBadge}</span>
             </div>
             ${
-              activeTree.completionDescription
-                ? `<p class="text-[11px] text-amber-100/90 leading-snug mb-1.5">${escapeHtml(activeTree.completionDescription)}</p>`
-                : ''
-            }
-            ${
-              completionEffectsSummary
-                ? `<div class="px-2 py-1 rounded bg-black/45 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 flex items-center gap-1.5">
-                    <iconify-icon icon="game-icons:sparkles"></iconify-icon>
-                    <span>${escapeHtml(completionEffectsSummary)}</span>
-                  </div>`
-                : `<div class="text-[11px] font-mono app-muted italic">Nenhum modificador matemático configurado.</div>`
+              isClassesMode && activeClassSlots
+                ? activeClassSlots
+                    .map((slot, sIdx) => {
+                      const sMods = (slot.effects || [])
+                        .map(
+                          (ef) =>
+                            `${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''} ${formatEffectTargetLabel(ef.targetStat)}`
+                        )
+                        .join(' • ');
+                      return `
+                        <div class="p-2 rounded-lg bg-[#12100d] border border-[#c8aa6e]/20 space-y-0.5">
+                          <div class="text-[10px] font-mono font-bold text-[#c8aa6e]">EFEITO ${sIdx + 1}</div>
+                          ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                          ${
+                            sMods
+                              ? `<div class="text-[10px] font-mono font-bold text-amber-300">${escapeHtml(sMods)}</div>`
+                              : !slot.description
+                              ? `<div class="text-[10px] font-mono app-muted italic">Vazio</div>`
+                              : ''
+                          }
+                        </div>
+                      `;
+                    })
+                    .join('')
+                : `
+                  ${
+                    activeTree.completionDescription
+                      ? `<p class="text-[11px] text-amber-100/90 leading-snug mb-1">${escapeHtml(activeTree.completionDescription)}</p>`
+                      : ''
+                  }
+                  ${
+                    completionEffectsSummary
+                      ? `<div class="px-2 py-1 rounded bg-black/45 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 flex items-center gap-1.5">
+                          <iconify-icon icon="game-icons:sparkles"></iconify-icon>
+                          <span>${escapeHtml(completionEffectsSummary)}</span>
+                        </div>`
+                      : `<div class="text-[11px] font-mono app-muted italic">Nenhum modificador matemático configurado.</div>`
+                  }
+                `
             }
           </div>
         </div>

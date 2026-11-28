@@ -28,7 +28,7 @@
   <!-- Iconify Web Component (game-icons) -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <!-- Estilos Customizados -->
-  <link rel="stylesheet" href="styles.css?v=1.16.6" />
+  <link rel="stylesheet" href="styles.css?v=1.17.0" />
 </head>
 <body class="min-h-screen flex select-none">
 
@@ -994,7 +994,7 @@
                 class="px-3 py-1.5 rounded-lg text-xs font-serif-fantasy font-bold uppercase tracking-wider app-secondary-btn flex items-center gap-1.5"
               >
                 <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
-                <span>Classes &amp; Subclasses</span>
+                <span>Classes</span>
                 <span id="host-subtab-count-classes" class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-black/35">0</span>
               </button>
               <button
@@ -1023,7 +1023,7 @@
               class="hidden btn-gold px-4 py-2 text-xs font-serif-fantasy uppercase tracking-wider flex items-center gap-1.5"
             >
               <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
-              <span>＋ Nova Classe / Subclasse</span>
+              <span>＋ Nova Classe</span>
             </button>
             <button
               type="button"
@@ -1433,8 +1433,9 @@
                 <label for="char-subclass-select" class="block font-bold uppercase tracking-wider app-label">
                   <iconify-icon icon="game-icons:crowned-heart" class="text-amber-300"></iconify-icon> <span>Subclasse (Nível 15+)</span>
                 </label>
-                <span id="char-subclass-lock-hint" class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30">
-                  🔒 Desbloqueia no Nível 15
+                <span id="char-subclass-lock-hint" class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30 inline-flex items-center gap-1">
+                  <iconify-icon icon="lucide:lock"></iconify-icon>
+                  <span>Desbloqueia no Nível 15</span>
                 </span>
               </div>
               <select id="char-subclass-select" class="w-full px-3 py-2 font-bold app-input text-xs" disabled>
@@ -1442,6 +1443,9 @@
               </select>
             </div>
           </div>
+
+          <!-- Painel Inline de Configuração da Subclasse (Nível 15+) no Modal de Edição -->
+          <div id="char-form-subclass-config-panel" class="hidden p-3 rounded-xl bg-[#12100d] border border-[#c8aa6e]/30 space-y-3 text-xs"></div>
 
           <div id="char-origin-vocation-preview" class="hidden p-2.5 rounded-lg bg-black/40 border app-divider-border space-y-1.5 text-[11px]"></div>
         </div>
@@ -3036,96 +3040,109 @@
   </div>
 
   <!-- ========================================================================= -->
-  <!-- MODAL: HERANÇA OPCIONAL DE CLASSE (SUBCLASSE - NÍVEL 15+)                  -->
+  <!-- MODAL: CONFIGURAÇÃO DE SUBCLASSE (NÍVEL 15+ — TROCA DE EFEITO & HERANÇA)  -->
   <!-- ========================================================================= -->
-  <div id="modal-subclass-inheritance" class="modal-backdrop hidden fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
-    <div class="fantasy-card w-full max-w-2xl max-h-[90vh] flex flex-col border border-gold-mate/30 bg-[#12100d] rounded-xl shadow-2xl overflow-hidden">
-      <div class="p-4 border-b app-divider-border flex items-center justify-between">
+  <div id="modal-subclass-config" class="modal-backdrop hidden fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
+    <div class="fantasy-card w-full max-w-3xl max-h-[92vh] flex flex-col border border-[#c8aa6e]/35 bg-[#12100d] rounded-xl overflow-hidden">
+      <div class="p-4 border-b app-divider-border flex items-center justify-between bg-[#181512]">
         <div class="flex items-center gap-2.5">
-          <iconify-icon icon="game-icons:dna2" class="text-xl text-purple-400"></iconify-icon>
+          <iconify-icon icon="game-icons:crowned-heart" class="text-xl text-[#c8aa6e]"></iconify-icon>
           <div>
-            <h3 class="font-serif-fantasy text-sm font-extrabold uppercase gold-title">
-              Herança Opcional de Classe (Subclasse - Nível 15+)
+            <h3 class="font-serif-fantasy text-sm sm:text-base font-extrabold uppercase gold-title">
+              Configuração de Subclasse (Nível 15+)
             </h3>
-            <p id="subclass-inh-subtitle" class="text-[11px] app-muted">
-              Escolha facultativamente outra classe base para trocar 1 efeito ou herdar 1 habilidade exclusiva.
+            <p id="subclass-cfg-subtitle" class="text-[11px] app-muted">
+              Substitua 1 efeito da sua Classe Base por 1 efeito da Subclasse e herde 1 habilidade exclusiva.
             </p>
           </div>
         </div>
-        <button type="button" data-close-modal="modal-subclass-inheritance" class="w-8 h-8 rounded-lg flex items-center justify-center app-secondary-btn hover:text-white">✕</button>
+        <button type="button" data-close-modal="modal-subclass-config" class="w-8 h-8 rounded-lg flex items-center justify-center app-secondary-btn hover:text-white">
+          <iconify-icon icon="lucide:x"></iconify-icon>
+        </button>
       </div>
 
-      <form id="form-subclass-inheritance" class="p-4 space-y-4 text-xs overflow-y-auto flex-1">
-        <input type="hidden" id="subclass-inh-char-id" value="" />
+      <form id="form-subclass-config" class="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1 app-scroll">
+        <input type="hidden" id="subclass-cfg-char-id" value="" />
 
-        <!-- Escolha da Outra Classe Base -->
-        <div class="space-y-1">
-          <label class="block font-bold uppercase tracking-wider text-[11px] gold-title flex items-center gap-1.5">
-            <iconify-icon icon="game-icons:shield-reflect"></iconify-icon>
-            <span>Outra Classe Base para Herança (Facultativa)</span>
+        <!-- Seletor de Subclasse / Outra Classe -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/25 space-y-1.5">
+          <label for="subclass-cfg-class-select" class="block font-bold uppercase tracking-wider text-[11px] gold-title flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
+            <span>Subclasse / Outra Classe (Nível 15+)</span>
           </label>
-          <select id="subclass-inh-other-class-select" class="w-full app-input px-3 py-2 rounded text-xs font-bold">
-            <option value="">Nenhuma (Sem Herança de Outra Classe)</option>
+          <select id="subclass-cfg-class-select" class="w-full app-input px-3 py-2 rounded-lg text-xs font-bold">
+            <option value="">Sem Subclasse Selecionada</option>
           </select>
-          <p class="text-[10px] app-muted">Ao selecionar outra classe base, você poderá trocar 1 efeito da sua classe atual e/ou herdar 1 nó de habilidade dela.</p>
-        </div>
-
-        <!-- Opção 1: Troca de Efeito de Classe (1 por 1) -->
-        <div id="subclass-inh-effects-section" class="p-3 rounded-lg bg-black/40 border border-gold-mate/20 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="font-serif-fantasy text-xs font-bold uppercase text-sky-300 flex items-center gap-1.5">
-              <iconify-icon icon="game-icons:cycle"></iconify-icon>
-              <span>1. Troca Opcional de Efeito de Classe (1 por 1)</span>
-            </span>
-            <span class="text-[10px] font-mono text-emerald-400">Opcional</span>
-          </div>
-          <p class="text-[11px] app-muted">
-            Você pode substituir 1 dos efeitos imediatos da sua Classe Base atual por 1 efeito da outra classe escolhida.
+          <p id="subclass-cfg-reset-warning" class="hidden text-[11px] text-amber-300 flex items-center gap-1.5 pt-1">
+            <iconify-icon icon="lucide:info" class="shrink-0"></iconify-icon>
+            <span>Ao confirmar a troca ou remoção da Subclasse, 100% dos Pontos de Talento investidos na habilidade herdada anterior serão devolvidos automaticamente.</span>
           </p>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-[10px] app-muted uppercase mb-1">Efeito da Sua Classe a Substituir:</label>
-              <select id="subclass-inh-replace-idx-select" class="w-full app-input px-2.5 py-1.5 rounded text-xs font-mono font-bold">
-                <option value="none">Manter efeitos originais (Não substituir)</option>
-              </select>
+        </div>
+
+        <div id="subclass-cfg-steps-wrap" class="space-y-4">
+          <!-- Etapa A: Substituição de Efeito de Classe (1 por 1) -->
+          <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/25 space-y-3">
+            <div class="flex items-center justify-between gap-2 border-b app-divider-border pb-2">
+              <span class="font-serif-fantasy text-xs font-extrabold uppercase gold-title flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:cycle"></iconify-icon>
+                <span>Etapa A — Substituição de Efeito de Classe (1 por 1)</span>
+              </span>
+              <span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/30 text-[10px] font-mono text-[#c8aa6e]">1 por 1</span>
             </div>
-            <div>
-              <label class="block font-bold text-[10px] app-muted uppercase mb-1">Novo Efeito da Outra Classe:</label>
-              <select id="subclass-inh-target-eff-select" class="w-full app-input px-2.5 py-1.5 rounded text-xs font-mono font-bold">
-                <option value="none">Nenhum</option>
-              </select>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div class="space-y-2">
+                <span class="block font-bold text-[10px] uppercase tracking-wider text-rose-300 flex items-center gap-1">
+                  <iconify-icon icon="lucide:arrow-right-left"></iconify-icon>
+                  <span>Qual efeito da sua Classe Base será substituído?</span>
+                </span>
+                <div id="subclass-cfg-base-slots" class="space-y-2"></div>
+              </div>
+
+              <div class="space-y-2">
+                <span class="block font-bold text-[10px] uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+                  <iconify-icon icon="game-icons:check-mark"></iconify-icon>
+                  <span>Qual efeito da Subclasse entrará no lugar?</span>
+                </span>
+                <div id="subclass-cfg-sub-slots" class="space-y-2"></div>
+              </div>
             </div>
+          </div>
+
+          <!-- Etapa B: Escolher 1 Habilidade da Outra Classe -->
+          <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/25 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b app-divider-border pb-2">
+              <span class="font-serif-fantasy text-xs font-extrabold uppercase gold-title flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:sprout"></iconify-icon>
+                <span>Etapa B — Escolher 1 Habilidade Herdada da Subclasse</span>
+              </span>
+              <span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/30 text-[10px] font-mono text-[#c8aa6e]">Talento • Ativa • Passiva</span>
+            </div>
+            <p class="text-[11px] app-muted">
+              Escolha 1 única habilidade (<strong class="text-stone-200">Talento</strong>, <strong class="text-stone-200">Ativa</strong> ou <strong class="text-stone-200">Passiva</strong> — habilidades Supremas não podem ser herdadas). Se for Passiva, ela respeita o limite global de 3/3 passivas ativas.
+            </p>
+            <div id="subclass-cfg-nodes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1 app-scroll"></div>
           </div>
         </div>
 
-        <!-- Opção 2: Habilidade Herdada (1 Nó Exclusivo) -->
-        <div id="subclass-inh-node-section" class="p-3 rounded-lg bg-black/40 border border-gold-mate/20 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="font-serif-fantasy text-xs font-bold uppercase text-purple-300 flex items-center gap-1.5">
-              <iconify-icon icon="game-icons:sprout"></iconify-icon>
-              <span>2. Habilidade Herdada Opcional (1 Nó Exclusivo)</span>
-            </span>
-            <span class="text-[10px] font-mono text-purple-300">Talento / Ativa / Passiva</span>
-          </div>
-          <p class="text-[11px] app-muted">
-            Escolha até 1 habilidade da outra classe para ter acesso direto e poder investir pontos de talento nela (Supremas não são permitidas). Se for Passiva, respeita o limite global de 3/3 passivas ativas.
-          </p>
-          <div>
-            <label class="block font-bold text-[10px] app-muted uppercase mb-1">Habilidade Herdada:</label>
-            <select id="subclass-inh-node-select" class="w-full app-input px-2.5 py-1.5 rounded text-xs font-bold">
-              <option value="">Nenhuma habilidade herdada</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="pt-2 border-t app-divider-border flex items-center justify-end gap-2">
-          <button type="button" data-close-modal="modal-subclass-inheritance" class="px-4 py-1.5 rounded-lg font-bold uppercase app-secondary-btn">
-            Cancelar
+        <div class="pt-3 border-t app-divider-border flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            id="btn-remove-subclass-cfg"
+            class="hidden px-3 py-1.5 rounded-lg font-bold uppercase bg-rose-950/50 hover:bg-rose-900/70 text-rose-300 border border-rose-500/40 transition flex items-center gap-1.5"
+          >
+            <iconify-icon icon="game-icons:trash-can"></iconify-icon>
+            <span>Remover Subclasse</span>
           </button>
-          <button type="submit" class="btn-gold px-4 py-1.5 rounded-lg font-serif-fantasy font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-            <iconify-icon icon="game-icons:check-mark"></iconify-icon>
-            <span>Salvar Herança</span>
-          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" data-close-modal="modal-subclass-config" class="px-4 py-1.5 rounded-lg font-bold uppercase app-secondary-btn">
+              Cancelar
+            </button>
+            <button type="submit" class="btn-gold px-4 py-1.5 rounded-lg font-serif-fantasy font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:check-mark"></iconify-icon>
+              <span>Confirmar Subclasse</span>
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -4123,10 +4140,6 @@
               <input type="checkbox" id="st-form-hidden" class="w-4 h-4 rounded accent-amber-500 cursor-pointer" />
               <span id="st-form-hidden-label" class="font-bold text-[11px] app-label">Ocultar Árvore para Jogadores</span>
             </label>
-            <label id="st-form-subclass-wrap" class="hidden flex items-center gap-2 cursor-pointer p-2.5 rounded-xl bg-black/30 border app-divider-border hover:border-amber-500/40 transition">
-              <input type="checkbox" id="st-form-is-subclass" class="w-4 h-4 rounded accent-amber-500 cursor-pointer" />
-              <span class="font-bold text-[11px] text-amber-300">É uma Subclasse? (Nível 15+)</span>
-            </label>
           </div>
         </div>
 
@@ -4140,9 +4153,9 @@
           ></textarea>
         </div>
 
-        <!-- Seção: EFEITO DE ÁRVORE COMPLETA (100%) / EFEITO DE CLASSE -->
-        <div class="p-4 rounded-xl bg-gradient-to-br from-amber-950/35 via-black/45 to-amber-900/20 border border-amber-500/45 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-500/25">
+        <!-- Seção Exclusiva de Árvores: EFEITO DE ÁRVORE COMPLETA (100% / 20 PTS) -->
+        <div id="st-form-tree-core-section" class="p-4 rounded-xl bg-[#181512] border border-[#c8aa6e]/40 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#c8aa6e]/25">
             <div>
               <h4 class="font-serif-fantasy font-black text-xs sm:text-sm uppercase gold-title flex items-center gap-1.5">
                 <iconify-icon icon="game-icons:laurel-crown"></iconify-icon>
@@ -4179,7 +4192,88 @@
               EFEITOS SE COMPLETA (FLAT / %)
             </label>
             <div id="st-completion-effects-list" class="space-y-2">
-              <!-- Linhas de modificadores de árvore 100% / Efeito de Classe -->
+              <!-- Linhas de modificadores de árvore 100% -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Seção Exclusiva de Classes: 2 EFEITOS DE CLASSE DISTINTOS -->
+        <div id="st-form-class-slots-section" class="hidden space-y-3">
+          <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/35 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#c8aa6e]/20">
+              <div>
+                <h4 class="font-serif-fantasy font-black text-xs sm:text-sm uppercase gold-title flex items-center gap-1.5">
+                  <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
+                  <span>EFEITO DE CLASSE 1</span>
+                </h4>
+                <p class="text-[10px] app-muted mt-0.5">
+                  Ativo na Classe Base (pode ser mantido ou substituído no Nível 15+ ao configurar Subclasse).
+                </p>
+              </div>
+              <button
+                type="button"
+                id="btn-add-st-cls-slot1-effect"
+                class="px-3 py-1.5 rounded-lg text-[11px] font-bold btn-gold-outline flex items-center gap-1"
+              >
+                <iconify-icon icon="game-icons:plus"></iconify-icon>
+                <span>＋ Modificador (Efeito 1)</span>
+              </button>
+            </div>
+            <div>
+              <label for="st-form-cls-slot1-desc" class="block font-bold uppercase mb-1 app-label text-[11px]">
+                Descrição Textual do Efeito 1 (Opcional)
+              </label>
+              <input
+                id="st-form-cls-slot1-desc"
+                type="text"
+                placeholder="Ex: Postura Inabalável: aumenta resistência na linha de frente."
+                class="w-full px-3 py-2 app-input text-xs"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="block font-serif-fantasy font-bold uppercase text-[10px] gold-title tracking-wider">
+                MODIFICADORES DO EFEITO 1 (FLAT / %)
+              </label>
+              <div id="st-cls-slot1-effects-list" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/35 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#c8aa6e]/20">
+              <div>
+                <h4 class="font-serif-fantasy font-black text-xs sm:text-sm uppercase gold-title flex items-center gap-1.5">
+                  <iconify-icon icon="game-icons:shield-echoes"></iconify-icon>
+                  <span>EFEITO DE CLASSE 2</span>
+                </h4>
+                <p class="text-[10px] app-muted mt-0.5">
+                  Segundo efeito ativo na Classe Base (também elegível na troca 1-por-1 de Subclasse Nv. 15+).
+                </p>
+              </div>
+              <button
+                type="button"
+                id="btn-add-st-cls-slot2-effect"
+                class="px-3 py-1.5 rounded-lg text-[11px] font-bold btn-gold-outline flex items-center gap-1"
+              >
+                <iconify-icon icon="game-icons:plus"></iconify-icon>
+                <span>＋ Modificador (Efeito 2)</span>
+              </button>
+            </div>
+            <div>
+              <label for="st-form-cls-slot2-desc" class="block font-bold uppercase mb-1 app-label text-[11px]">
+                Descrição Textual do Efeito 2 (Opcional)
+              </label>
+              <input
+                id="st-form-cls-slot2-desc"
+                type="text"
+                placeholder="Ex: Sangue de Batalha: amplifica o poder ofensivo."
+                class="w-full px-3 py-2 app-input text-xs"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="block font-serif-fantasy font-bold uppercase text-[10px] gold-title tracking-wider">
+                MODIFICADORES DO EFEITO 2 (FLAT / %)
+              </label>
+              <div id="st-cls-slot2-effects-list" class="space-y-2"></div>
             </div>
           </div>
         </div>
@@ -4694,12 +4788,12 @@
   </div>
 
     <!-- Módulos Sequenciais da Aplicação -->
-    <script src="js/01-core-state.js?v=1.16.6"></script>
-    <script src="js/02-websocket-combat.js?v=1.16.6"></script>
-    <script src="js/03-tabs-renderers.js?v=1.16.6"></script>
-    <script src="js/04-modals-character-buffs.js?v=1.16.6"></script>
-    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.16.6"></script>
-    <script src="js/05b-mesa-board.js?v=1.16.6"></script>
-    <script src="js/06-events-init.js?v=1.16.6"></script>
+    <script src="js/01-core-state.js?v=1.17.0"></script>
+    <script src="js/02-websocket-combat.js?v=1.17.0"></script>
+    <script src="js/03-tabs-renderers.js?v=1.17.0"></script>
+    <script src="js/04-modals-character-buffs.js?v=1.17.0"></script>
+    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.0"></script>
+    <script src="js/05b-mesa-board.js?v=1.17.0"></script>
+    <script src="js/06-events-init.js?v=1.17.0"></script>
 </body>
 </html>

@@ -873,41 +873,48 @@
       }
     }
 
-    // 2. Classes & Subclasses (Efeito imediato na ficha) + Árvores de Habilidades (Nós, Multi-Ranks, Limite Unificado 3/3 Passivas Ativas e 100%)
+    // 2. Classes (2 Efeitos de Classe + Subclasse Nv. 15+ com substituição 1-por-1 e 1 habilidade herdada) + Árvores de Habilidades
     if (!char.skillTreeProgress || typeof char.skillTreeProgress !== 'object') {
       char.skillTreeProgress = {};
     }
-    const equippedClasses = !char.isEnemy ? getCharacterEquippedClasses(char) : [];
-    for (const eqCls of equippedClasses) {
-      let effs = Array.isArray(eqCls.completionEffects)
-        ? [...eqCls.completionEffects]
-        : Array.isArray(eqCls.classEffects)
-        ? [...eqCls.classEffects]
-        : [];
-      if (
-        eqCls.id === char.classId &&
-        char.subclassInheritance &&
-        char.subclassInheritance.replacedEffectIndex !== null &&
-        char.subclassInheritance.replacedEffectIndex !== undefined &&
-        char.subclassInheritance.inheritedEffect
-      ) {
-        const repIdx = Number(char.subclassInheritance.replacedEffectIndex);
-        if (repIdx >= 0 && repIdx < effs.length) {
-          effs[repIdx] = char.subclassInheritance.inheritedEffect;
+
+    const applyModEffectObj = (cEff, mult = 1) => {
+      if (!cEff) return;
+      let stat = cEff.targetStat || cEff.stat;
+      if (stat === 'RESISTENCIA_GERAL') stat = 'RES_GERAL';
+      else if (stat === 'ACUMULOS_GERAIS') stat = 'ACUMULO_GERAL';
+      if (!(stat in flatMods)) return;
+      const val = Number(cEff.value || 0) * mult;
+      const mode = String(cEff.modifierType || cEff.mode || 'FLAT').toUpperCase();
+      if (mode === 'PERCENT' || mode === 'PERCENTUAL' || mode === '%') {
+        pctMods[stat] += val;
+      } else {
+        flatMods[stat] += val;
+      }
+    };
+
+    const subInfo = !char.isEnemy ? getCharacterSubclassInfo(char) : null;
+    if (subInfo && subInfo.baseClass) {
+      const baseSlots = getNormalizedClassSlots(subInfo.baseClass);
+      if (subInfo.isActive && subInfo.hasValidSlotSwap && subInfo.subclass) {
+        const subSlots = getNormalizedClassSlots(subInfo.subclass);
+        for (const cEff of baseSlots[subInfo.keptBaseSlotIndex].effects) {
+          applyModEffectObj(cEff, 1);
+        }
+        for (const cEff of subSlots[subInfo.selectedSubclassSlotIndex].effects) {
+          applyModEffectObj(cEff, 1);
+        }
+      } else {
+        for (const slot of baseSlots) {
+          for (const cEff of slot.effects) {
+            applyModEffectObj(cEff, 1);
+          }
         }
       }
-      for (const cEff of effs) {
-        let stat = cEff.targetStat || cEff.stat;
-        if (stat === 'RESISTENCIA_GERAL') stat = 'RES_GERAL';
-        else if (stat === 'ACUMULOS_GERAIS') stat = 'ACUMULO_GERAL';
-        if (!(stat in flatMods)) continue;
-        const val = Number(cEff.value || 0);
-        const mode = String(cEff.modifierType || cEff.mode || 'FLAT').toUpperCase();
-        if (mode === 'PERCENT' || mode === 'PERCENTUAL' || mode === '%') {
-          pctMods[stat] += val;
-        } else {
-          flatMods[stat] += val;
-        }
+    } else if (subInfo && subInfo.isActive && subInfo.subclass && subInfo.selectedSubclassSlotIndex !== null) {
+      const subSlots = getNormalizedClassSlots(subInfo.subclass);
+      for (const cEff of subSlots[subInfo.selectedSubclassSlotIndex].effects) {
+        applyModEffectObj(cEff, 1);
       }
     }
 
@@ -945,17 +952,7 @@
           const mult = catUpper === 'TALENTO' ? nState.rank : 1;
           if (mult > 0) {
             for (const eff of node.effects || node.modifiers || []) {
-              let stat = eff.targetStat || eff.stat;
-              if (stat === 'RESISTENCIA_GERAL') stat = 'RES_GERAL';
-              else if (stat === 'ACUMULOS_GERAIS') stat = 'ACUMULO_GERAL';
-              if (!(stat in flatMods)) continue;
-              const val = Number(eff.value || 0) * mult;
-              const mode = String(eff.modifierType || eff.mode || 'FLAT').toUpperCase();
-              if (mode === 'PERCENT' || mode === 'PERCENTUAL' || mode === '%') {
-                pctMods[stat] += val;
-              } else {
-                flatMods[stat] += val;
-              }
+              applyModEffectObj(eff, mult);
             }
           }
         }
@@ -964,35 +961,19 @@
       if (!isClsEntity && spentPoints >= TREE_COMPLETION_POINTS_GOAL) {
         completedTreeIds.push(container.id);
         for (const cEff of container.completionEffects || []) {
-          let stat = cEff.targetStat || cEff.stat;
-          if (stat === 'RESISTENCIA_GERAL') stat = 'RES_GERAL';
-          else if (stat === 'ACUMULOS_GERAIS') stat = 'ACUMULO_GERAL';
-          if (!(stat in flatMods)) continue;
-          const val = Number(cEff.value || 0);
-          const mode = String(cEff.modifierType || cEff.mode || 'FLAT').toUpperCase();
-          if (mode === 'PERCENT' || mode === 'PERCENTUAL' || mode === '%') {
-            pctMods[stat] += val;
-          } else {
-            flatMods[stat] += val;
-          }
+          applyModEffectObj(cEff, 1);
         }
       }
     };
 
-    for (const eqCls of equippedClasses) {
-      processContainerNodes(eqCls, true);
+    if (subInfo && subInfo.baseClass) {
+      processContainerNodes(subInfo.baseClass, true);
+    }
+    if (subInfo && subInfo.isActive && subInfo.inheritedNode) {
+      processContainerNodes({ nodes: [subInfo.inheritedNode] }, true);
     }
     for (const tree of state.skillTrees || []) {
       processContainerNodes(tree, false);
-    }
-
-    // Herança de Subclasse: Habilidade herdada de outra classe (1 nó exclusivo)
-    if (char.subclassInheritance?.inheritedNodeId && char.subclassInheritance?.otherClassId) {
-      const otherCls = (state.classes || []).find((c) => c && c.id === char.subclassInheritance.otherClassId);
-      const inhNode = otherCls?.nodes?.find((n) => n && n.id === char.subclassInheritance.inheritedNodeId);
-      if (inhNode) {
-        processContainerNodes({ nodes: [inhNode] }, true);
-      }
     }
 
     const effectiveAttributes = {};
@@ -2342,22 +2323,167 @@
     }
   }
 
+  function getNormalizedClassSlots(clsObj) {
+    if (!clsObj) {
+      return [
+        { description: '', effects: [] },
+        { description: '', effects: [] },
+      ];
+    }
+    if (Array.isArray(clsObj.classEffectsSlots) && clsObj.classEffectsSlots.length > 0) {
+      const slots = [];
+      for (let i = 0; i < 2; i++) {
+        const s = clsObj.classEffectsSlots[i] && typeof clsObj.classEffectsSlots[i] === 'object' ? clsObj.classEffectsSlots[i] : {};
+        const rawEffs = Array.isArray(s.effects) ? s.effects : Array.isArray(s.modifiers) ? s.modifiers : [];
+        slots.push({
+          description: String(s.description || '').trim(),
+          effects: rawEffs.filter((e) => e && (e.targetStat || e.stat) && Number(e.value || 0) !== 0),
+        });
+      }
+      return slots;
+    }
+    const legacyEffs = Array.isArray(clsObj.completionEffects)
+      ? clsObj.completionEffects
+      : Array.isArray(clsObj.classEffects)
+      ? clsObj.classEffects
+      : [];
+    const legacyDesc = String(clsObj.completionDescription || clsObj.classEffectDescription || '').trim();
+    return [
+      {
+        description: legacyDesc,
+        effects: legacyEffs.filter((e) => e && (e.targetStat || e.stat) && Number(e.value || 0) !== 0),
+      },
+      { description: '', effects: [] },
+    ];
+  }
+
+  function getCharacterSubclassInfo(char, st = state) {
+    if (!char || char.isEnemy) {
+      return {
+        baseClass: null,
+        subclass: null,
+        subclassConfig: null,
+        isActive: false,
+        hasValidSlotSwap: false,
+        keptBaseSlotIndex: null,
+        replacedBaseSlotIndex: null,
+        selectedSubclassSlotIndex: null,
+        inheritedNode: null,
+      };
+    }
+    const clsList = Array.isArray(st?.classes) ? st.classes : [];
+    const normClassId = String(char.classId || '').trim();
+    const baseClass = normClassId
+      ? clsList.find((c) => c && String(c.id || '').trim() === normClassId) || null
+      : null;
+
+    // Migração suave em memória caso exista formato legado subclassInheritance
+    if (!char.subclassConfig && char.subclassInheritance && typeof char.subclassInheritance === 'object') {
+      const legOtherId = String(char.subclassInheritance.otherClassId || '').trim();
+      const effSubId = String(char.subclassId || legOtherId || '').trim();
+      if (effSubId && effSubId !== normClassId) {
+        char.subclassId = effSubId;
+        const repI = Number(char.subclassInheritance.replacedEffectIndex);
+        char.subclassConfig = {
+          subclassId: effSubId,
+          baseReplacedSlotIndex: repI === 1 ? 1 : 0,
+          subclassSelectedSlotIndex: 0,
+          inheritedNodeId: String(char.subclassInheritance.inheritedNodeId || '').trim() || null,
+        };
+      }
+      delete char.subclassInheritance;
+    }
+
+    const rawCfg = char.subclassConfig && typeof char.subclassConfig === 'object' ? char.subclassConfig : null;
+    const normSubId = String((rawCfg && rawCfg.subclassId) || char.subclassId || '').trim();
+    const charLvl = Math.max(1, Number(char.level || 1));
+    const subclass =
+      normSubId && normSubId !== normClassId
+        ? clsList.find((c) => c && String(c.id || '').trim() === normSubId) || null
+        : null;
+
+    const isActive = charLvl >= 15 && Boolean(subclass);
+    const repIdx =
+      rawCfg && (rawCfg.baseReplacedSlotIndex === 0 || rawCfg.baseReplacedSlotIndex === 1)
+        ? Number(rawCfg.baseReplacedSlotIndex)
+        : null;
+    const subIdx =
+      rawCfg && (rawCfg.subclassSelectedSlotIndex === 0 || rawCfg.subclassSelectedSlotIndex === 1)
+        ? Number(rawCfg.subclassSelectedSlotIndex)
+        : null;
+    const hasValidSlotSwap = isActive && repIdx !== null && subIdx !== null;
+
+    let inheritedNode = null;
+    const inhId = String(rawCfg?.inheritedNodeId || '').trim();
+    if (isActive && subclass && inhId && Array.isArray(subclass.nodes)) {
+      inheritedNode =
+        subclass.nodes.find(
+          (n) =>
+            n &&
+            String(n.id || '').trim() === inhId &&
+            ['TALENTO', 'ATIVA', 'PASSIVA'].includes(String(n.category || 'TALENTO').toUpperCase())
+        ) || null;
+    }
+
+    return {
+      baseClass,
+      subclass,
+      subclassConfig: rawCfg,
+      isActive,
+      hasValidSlotSwap,
+      keptBaseSlotIndex: hasValidSlotSwap ? 1 - repIdx : null,
+      replacedBaseSlotIndex: hasValidSlotSwap ? repIdx : null,
+      selectedSubclassSlotIndex: subIdx,
+      inheritedNode,
+    };
+  }
+
   function getCharacterEquippedClasses(char, st = state) {
     if (!char || char.isEnemy) return [];
     const clsList = Array.isArray(st?.classes) ? st.classes : [];
-    const result = [];
     const normClassId = String(char.classId || '').trim();
-    if (normClassId) {
-      const baseCls = clsList.find((c) => c && String(c.id || '').trim() === normClassId && !c.isSubclass);
-      if (baseCls) result.push(baseCls);
+    if (!normClassId) return [];
+    const baseCls = clsList.find((c) => c && String(c.id || '').trim() === normClassId);
+    return baseCls ? [baseCls] : [];
+  }
+
+  function refundCharacterSubclassInheritedNode(char, st = state) {
+    if (!char) return { refundedPoints: 0, nodeName: null };
+    if (!char.skillTreeProgress || typeof char.skillTreeProgress !== 'object') {
+      char.skillTreeProgress = {};
     }
-    const charLvl = Math.max(1, Number(char.level || 1));
-    const normSubId = String(char.subclassId || '').trim();
-    if (charLvl >= 15 && normSubId) {
-      const subCls = clsList.find((c) => c && String(c.id || '').trim() === normSubId && Boolean(c.isSubclass));
-      if (subCls) result.push(subCls);
+    const cfg = char.subclassConfig || char.subclassInheritance || null;
+    const subId = String(cfg?.subclassId || cfg?.otherClassId || char.subclassId || '').trim();
+    const inhNodeId = String(cfg?.inheritedNodeId || '').trim();
+    if (!inhNodeId) return { refundedPoints: 0, nodeName: null };
+
+    const clsList = Array.isArray(st?.classes) ? st.classes : [];
+    const subCls = subId ? clsList.find((c) => c && String(c.id || '').trim() === subId) : null;
+    let inhNode = subCls?.nodes?.find((n) => n && String(n.id || '').trim() === inhNodeId) || null;
+    if (!inhNode) {
+      for (const c of clsList) {
+        const found = (c?.nodes || []).find((n) => n && String(n.id || '').trim() === inhNodeId);
+        if (found) {
+          inhNode = found;
+          break;
+        }
+      }
     }
-    return result;
+    let refundedPoints = 0;
+    let nodeName = inhNode?.name || null;
+    if (inhNode) {
+      const ns = getCharacterSkillNodeState(char, inhNode);
+      if (ns.unlocked) {
+        refundedPoints = ns.isTalent ? ns.rank * ns.costPerRank : ns.unlockCost + ns.upgrades * ns.upgradeCost;
+        if (refundedPoints > 0) {
+          char.skillPoints = Math.max(0, Math.round(Number(char.skillPoints || 0)) + refundedPoints);
+        }
+      }
+    }
+    if (char.skillTreeProgress[inhNodeId]) {
+      delete char.skillTreeProgress[inhNodeId];
+    }
+    return { refundedPoints, nodeName };
   }
 
   function refundAndResetContainerNodes(char, containerObj) {
@@ -2471,6 +2597,7 @@
   function countCharacterActiveTreePassives(char) {
     if (!char) return 0;
     let count = 0;
+    const subInfo = getCharacterSubclassInfo(char);
     const containers = [...getCharacterEquippedClasses(char), ...(state.skillTrees || [])];
     const seenIds = new Set();
     for (const tree of containers) {
@@ -2483,6 +2610,16 @@
         if (ns.unlocked && ns.enabled) {
           count += 1;
         }
+      }
+    }
+    if (
+      subInfo.isActive &&
+      subInfo.inheritedNode &&
+      String(subInfo.inheritedNode.category || 'TALENTO').toUpperCase() === 'PASSIVA'
+    ) {
+      const inhNs = getCharacterSkillNodeState(char, subInfo.inheritedNode);
+      if (inhNs.unlocked && inhNs.enabled) {
+        count += 1;
       }
     }
     return count;
@@ -2618,6 +2755,7 @@
     const targetCat = String(category || '').toUpperCase();
     const results = [];
     if (!char) return results;
+    const subInfo = getCharacterSubclassInfo(char);
     const containers = [...getCharacterEquippedClasses(char), ...(state.skillTrees || [])];
     const seenIds = new Set();
     for (const tree of containers) {
@@ -2628,8 +2766,24 @@
         if (!node || String(node.category || '').toUpperCase() !== targetCat) continue;
         const nodeState = getCharacterSkillNodeState(char, node);
         if (nodeState.unlocked) {
-          results.push({ tree, node, nodeState });
+          results.push({ tree, node, nodeState, isInherited: false });
         }
+      }
+    }
+    if (
+      subInfo.isActive &&
+      subInfo.subclass &&
+      subInfo.inheritedNode &&
+      String(subInfo.inheritedNode.category || '').toUpperCase() === targetCat
+    ) {
+      const inhState = getCharacterSkillNodeState(char, subInfo.inheritedNode);
+      if (inhState.unlocked) {
+        results.push({
+          tree: subInfo.subclass,
+          node: subInfo.inheritedNode,
+          nodeState: inhState,
+          isInherited: true,
+        });
       }
     }
     return results;

@@ -401,10 +401,10 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
         assert sync["table"]["sizes"]["char_default_1"] == {"w": 72, "h": 96}
         assert sync["table"]["sizes"]["char_default_2"] == {"w": 420, "h": 468}
 
-        # Static asset query string must be v1.16.6
+        # Static asset query string must be v1.17.0
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.16.6" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.16.6" in resp.text
+        assert "js/01-core-state.js?v=1.17.0" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.17.0" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.16.6' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.16.6' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.16.6' in resp_html.text
+    assert 'styles.css?v=1.17.0' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.17.0' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.17.0' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -936,11 +936,13 @@ def test_v1_15_0_charges_classes_subclasses_and_races(tmp_path: Path) -> None:
         'id="char-class-select"',
         'id="char-subclass-select"',
         'id="char-subclass-lock-hint"',
-        'id="st-form-is-subclass"',
+        'id="st-form-class-slots-section"',
+        'id="modal-subclass-config"',
         'id="modal-race-form"',
         'id="host-progression-subtabs"',
     ]:
         assert elem_id in html, f"Missing {elem_id} in index.html"
+    assert 'id="st-form-is-subclass"' not in html
 
     # 2. Verify the 5 default seeded races in state_sync and their modifiers / bonusSkillPoints
     with client.websocket_connect("/ws") as ws:
@@ -955,11 +957,15 @@ def test_v1_15_0_charges_classes_subclasses_and_races(tmp_path: Path) -> None:
                 "id": "class_guerreiro",
                 "name": "Guerreiro",
                 "description": "Combatente de linha de frente.",
-                "isSubclass": False,
-                "completionDescription": "+20 Vida Máxima e +5 Ataque imediatos.",
-                "completionEffects": [
-                    {"targetStat": "VIDA", "modifierType": "FLAT", "value": 20},
-                    {"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 5},
+                "classEffectsSlots": [
+                    {
+                        "description": "+20 Vida Máxima.",
+                        "effects": [{"targetStat": "VIDA", "modifierType": "FLAT", "value": 20}],
+                    },
+                    {
+                        "description": "+5 Ataque.",
+                        "effects": [{"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 5}],
+                    },
                 ],
                 "nodes": [
                     {
@@ -982,11 +988,16 @@ def test_v1_15_0_charges_classes_subclasses_and_races(tmp_path: Path) -> None:
             {
                 "id": "subclass_paladino",
                 "name": "Paladino",
-                "description": "Subclasse sagrada (Nível 15+).",
-                "isSubclass": True,
-                "completionDescription": "+15 Santidade imediata.",
-                "completionEffects": [
-                    {"targetStat": "SANTIDADE", "modifierType": "FLAT", "value": 15},
+                "description": "Classe sagrada.",
+                "classEffectsSlots": [
+                    {
+                        "description": "+15 Santidade.",
+                        "effects": [{"targetStat": "SANTIDADE", "modifierType": "FLAT", "value": 15}],
+                    },
+                    {
+                        "description": "+10 Defesa.",
+                        "effects": [{"targetStat": "DEFESA", "modifierType": "FLAT", "value": 10}],
+                    },
                 ],
                 "nodes": [
                     {
@@ -1046,22 +1057,28 @@ def test_v1_15_0_charges_classes_subclasses_and_races(tmp_path: Path) -> None:
         c1["baseAttack"] = 10
         c1["baseSantidade"] = 0
 
-        # Test Dragão (+1 FORCA, +5 MANA, +8% RES_FISICO) on c2 at Level 15 (Subclass unlocked!)
+        # Test Dragão (+1 FORCA, +5 MANA, +8% RES_FISICO) on c2 at Level 15 (Subclass unlocked with 1-for-1 swap + 1 inherited node!)
         c2 = chars[1]
         c2["level"] = 15
         c2["raceId"] = "race_dragao"
         c2["classId"] = "class_guerreiro"
         c2["subclassId"] = "subclass_paladino"
+        c2["subclassConfig"] = {
+            "subclassId": "subclass_paladino",
+            "baseReplacedSlotIndex": 1,  # Replaces Guerreiro Slot 2 (+5 ATAQUE)
+            "subclassSelectedSlotIndex": 0,  # Activates Paladino Slot 1 (+15 SANTIDADE)
+            "inheritedNodeId": "node_sub_passiva_1",
+        }
         c2["baseMaxMana"] = 100
         c2["baseSantidade"] = 5
         c2["attributes"]["FORCA"] = 10
         c2["elementalResistances"]["FISICO"] = 10
-        # Enable 4 passives across Class + Subclass + Skill Tree -> unified 3/3 limit must cap active passives at 3!
+        # Enable 4 passives across Base Class (1) + Inherited Subclass Node (1) + Skill Tree (2) -> unified 3/3 limit caps active passives at 3!
         c2["skillTreeProgress"] = {
             "node_cls_passiva_1": {"unlocked": True, "upgrades": 0, "enabled": True},
             "node_sub_passiva_1": {"unlocked": True, "upgrades": 0, "enabled": True},
-            "node_sub_passiva_2": {"unlocked": True, "upgrades": 0, "enabled": True},
             "node_tree_passiva_1": {"unlocked": True, "upgrades": 0, "enabled": True},
+            "node_tree_passiva_2": {"unlocked": True, "upgrades": 0, "enabled": True},
         }
 
         ws.send_json(
@@ -1099,7 +1116,7 @@ def test_v1_15_0_charges_classes_subclasses_and_races(tmp_path: Path) -> None:
         assert sc2["maxMana"] == 105
         assert sc2["derived"]["effectiveElementalResistances"]["FISICO"] == 18
         assert sc2["santidade"] == 20
-        assert sc2["skillTreeProgress"]["node_tree_passiva_1"]["enabled"] is False
+        assert sc2["skillTreeProgress"]["node_tree_passiva_2"]["enabled"] is False
 
 
 def test_enemy_multiple_turns_per_round(tmp_path: Path) -> None:
@@ -1260,15 +1277,19 @@ def test_audio_files_presence() -> None:
 def test_subclass_inheritance_mechanics() -> None:
     from rules_engine import compute_character_derived_stats
 
-    # Setup base classes: Guerreiro (base) with 2 completionEffects and Mago (other base) with 2 completionEffects and 1 passive node
     cls_guerreiro = {
         "id": "cls_guerreiro",
         "name": "Guerreiro",
         "isClassEntity": True,
-        "isSubclass": False,
-        "completionEffects": [
-            {"targetStat": "FORCA", "modifierType": "FLAT", "value": 4},
-            {"targetStat": "DEFESA", "modifierType": "FLAT", "value": 10},
+        "classEffectsSlots": [
+            {
+                "description": "+4 Força",
+                "effects": [{"targetStat": "FORCA", "modifierType": "FLAT", "value": 4}],
+            },
+            {
+                "description": "+10 Defesa",
+                "effects": [{"targetStat": "DEFESA", "modifierType": "FLAT", "value": 10}],
+            },
         ],
         "nodes": [],
     }
@@ -1276,10 +1297,15 @@ def test_subclass_inheritance_mechanics() -> None:
         "id": "cls_mago",
         "name": "Mago",
         "isClassEntity": True,
-        "isSubclass": False,
-        "completionEffects": [
-            {"targetStat": "INTELIGENCIA", "modifierType": "FLAT", "value": 6},
-            {"targetStat": "MANA", "modifierType": "PERCENT", "value": 25},
+        "classEffectsSlots": [
+            {
+                "description": "+6 Inteligência",
+                "effects": [{"targetStat": "INTELIGENCIA", "modifierType": "FLAT", "value": 6}],
+            },
+            {
+                "description": "+25% Mana",
+                "effects": [{"targetStat": "MANA", "modifierType": "PERCENT", "value": 25}],
+            },
         ],
         "nodes": [
             {
@@ -1288,65 +1314,79 @@ def test_subclass_inheritance_mechanics() -> None:
                 "category": "PASSIVA",
                 "unlockCost": 2,
                 "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 8}],
-            }
+            },
+            {
+                "id": "node_mago_outro",
+                "name": "Mente Oculta",
+                "category": "TALENTO",
+                "maxRanks": 3,
+                "costPerRank": 1,
+                "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 99}],
+            },
+            {
+                "id": "node_mago_suprema",
+                "name": "Apocalipse Arcano",
+                "category": "SUPREMA",
+                "unlockCost": 5,
+                "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 500}],
+            },
         ],
     }
-    cls_gladiador_sub = {
-        "id": "cls_gladiador_sub",
-        "name": "Gladiador",
-        "isClassEntity": True,
-        "isSubclass": True,
-        "completionEffects": [
-            {"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 5},
-        ],
-        "nodes": [],
-    }
 
-    classes_catalog = [cls_guerreiro, cls_mago, cls_gladiador_sub]
+    classes_catalog = [cls_guerreiro, cls_mago]
 
-    # Level 15 character with Guerreiro base and Gladiador subclass
     char = {
         "id": "char_dan",
         "name": "Dan",
         "level": 15,
         "classId": "cls_guerreiro",
-        "subclassId": "cls_gladiador_sub",
+        "subclassId": None,
+        "subclassConfig": None,
+        "baseDefense": 5,
         "attributes": {"FORCA": 10, "DESTREZA": 10, "INTELIGENCIA": 10, "SABEDORIA": 10, "LABIA": 10},
         "inventory": [],
         "skillPoints": 5,
         "skillTreeProgress": {},
     }
 
-    # 1. Base test: normal stats without inheritance
+    # 1. Sem subclasse: ambos os efeitos (Slot 1 +4 FORCA e Slot 2 +10 DEFESA) da Classe Base ficam ativos
     d1 = compute_character_derived_stats(char, [], {}, classes_catalog=classes_catalog)
-    eff_for = d1["effectiveAttributes"]["FORCA"]["effective"]
-    eff_int = d1["effectiveAttributes"]["INTELIGENCIA"]["effective"]
-    assert eff_for == 14  # 10 base + 4 Guerreiro
-    assert eff_int == 10  # 10 base, sem bônus de INT
+    assert d1["effectiveAttributes"]["FORCA"]["effective"] == 14
+    assert d1["effectiveDefense"] == 15
+    assert d1["effectiveAttributes"]["INTELIGENCIA"]["effective"] == 10
 
-    # 2. Swap base effect 0 (FORCA +4) with Mago's effect 0 (INTELIGENCIA +6)
-    char["subclassInheritance"] = {
-        "otherClassId": "cls_mago",
-        "replacedEffectIndex": 0,
-        "inheritedEffect": {"targetStat": "INTELIGENCIA", "modifierType": "FLAT", "value": 6},
+    # 2. Configura Subclasse Mago (Nv. 15): substitui Efeito 1 de Guerreiro (+4 FORCA) pelo Efeito 1 de Mago (+6 INT),
+    #    mantendo Efeito 2 de Guerreiro (+10 DEFESA), e herda exclusivamente node_mago_arcana.
+    #    Mesmo se node_mago_outro estiver em skillTreeProgress, NÃO deve aplicar porque não é o nó herdado!
+    char["subclassId"] = "cls_mago"
+    char["subclassConfig"] = {
+        "subclassId": "cls_mago",
+        "baseReplacedSlotIndex": 0,
+        "subclassSelectedSlotIndex": 0,
         "inheritedNodeId": "node_mago_arcana",
     }
-    # Unlock and activate inherited passive node
     char["skillTreeProgress"]["node_mago_arcana"] = {"unlocked": True, "enabled": True}
+    char["skillTreeProgress"]["node_mago_outro"] = {"rank": 3, "enabled": True}
 
     d2 = compute_character_derived_stats(char, [], {}, classes_catalog=classes_catalog)
-    # FORCA lost +4 (back to 10), INT gained +6 (10 + 6 = 16)
-    assert d2["effectiveAttributes"]["FORCA"]["effective"] == 10
-    assert d2["effectiveAttributes"]["INTELIGENCIA"]["effective"] == 16
-    # Inherited passive node granted +8 ARCANA
-    assert d2.get("effectiveArcana") == 8
+    assert d2["effectiveAttributes"]["FORCA"]["effective"] == 10  # Slot 1 substituído
+    assert d2["effectiveDefense"] == 15  # Slot 2 mantido
+    assert d2["effectiveAttributes"]["INTELIGENCIA"]["effective"] == 16  # Slot 1 do Mago aplicado
+    assert d2.get("effectiveArcana") == 8  # Apenas o 1 nó herdado aplicado (node_mago_outro ignorado!)
 
-    # 3. Reset inheritance (remove subclass / reset inheritance):
-    del char["subclassInheritance"]
-    del char["skillTreeProgress"]["node_mago_arcana"]
+    # 3. SUPREMA nunca pode ser herdada como nó de subclasse
+    char["subclassConfig"]["inheritedNodeId"] = "node_mago_suprema"
+    char["skillTreeProgress"]["node_mago_suprema"] = {"unlocked": True, "enabled": True}
+    d_sup = compute_character_derived_stats(char, [], {}, classes_catalog=classes_catalog)
+    assert d_sup.get("effectiveArcana") == 0
+
+    # 4. Remoção da Subclasse restaura ambos os efeitos originais da Classe Base
+    char["subclassId"] = None
+    char["subclassConfig"] = None
+    char["skillTreeProgress"] = {}
     d3 = compute_character_derived_stats(char, [], {}, classes_catalog=classes_catalog)
-    # FORCA restored (+4), INT back to base (10), ARCANA back to 0
     assert d3["effectiveAttributes"]["FORCA"]["effective"] == 14
+    assert d3["effectiveDefense"] == 15
     assert d3["effectiveAttributes"]["INTELIGENCIA"]["effective"] == 10
     assert d3.get("effectiveArcana") == 0
 
@@ -1455,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.16.6"
+    assert main.app.version == "1.17.0"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1506,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.16.6"
+    assert main.app.version == "1.17.0"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1543,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.16.6"
+    assert main.app.version == "1.17.0"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1561,14 +1601,14 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.16.6"
+    assert main.app.version == "1.17.0"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
     js4 = resp_js4.text
     assert "function isClassContainerEquippedOnChar(" in js4
     assert "data-st-equip-vocation=" in js4
-    assert "Equipar ${isSubContainer ? 'Subclasse' : 'Classe'} na Ficha" in js4
+    assert "Equipar Classe na Ficha" in js4
 
     resp_js6 = client.get("/js/06-events-init.js")
     assert resp_js6.status_code == 200
@@ -1581,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.16.6"
+    assert main.app.version == "1.17.0"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1676,6 +1716,93 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
         c1_after_ref = next(c for c in sync_ref["characters"] if c["id"] == c1["id"])
         assert c1_after_ref["maxHp"] == 100
         assert c1_after_ref["attack"] == 10
+
+
+def test_v1_17_0_legacy_class_migration_and_subclass_ws_flow(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client = TestClient(main.app, client=("127.0.0.1", 53050))
+
+    resp_html = client.get("/")
+    assert 'id="st-form-is-subclass"' not in resp_html.text
+    assert 'id="st-form-subclass-wrap"' not in resp_html.text
+    assert 'Classes &amp; Subclasses' not in resp_html.text
+    assert 'id="modal-subclass-config"' in resp_html.text
+
+    resp_js4 = client.get("/js/04-modals-character-buffs.js")
+    assert "Abrir Subclasse" not in resp_js4.text
+    assert "openSubclassConfigModal" in resp_js4.text
+    assert "HERDADA VIA SUBCLASSE" in resp_js4.text
+
+    with client.websocket_connect("/ws") as ws:
+        init_sync = _drain_until_type(ws, "state_sync")
+
+        # 1) Legacy class format (only completionDescription + completionEffects + old isSubclass=True)
+        #    must auto-migrate into classEffectsSlots[0] and remove isSubclass!
+        legacy_cls = {
+            "id": "cls_legacy_berserker",
+            "name": "Berserker",
+            "isSubclass": True,
+            "completionDescription": "Fúria Sangrenta",
+            "completionEffects": [{"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 12}],
+            "nodes": [
+                {
+                    "id": "nd_ber_suprema",
+                    "name": "Cataclismo",
+                    "category": "SUPREMA",
+                    "unlockCost": 5,
+                    "effects": [],
+                },
+                {
+                    "id": "nd_ber_ativa",
+                    "name": "Golpe Brutal",
+                    "category": "ATIVA",
+                    "unlockCost": 3,
+                    "effects": [],
+                },
+            ],
+        }
+        modern_cls = {
+            "id": "cls_sentinela",
+            "name": "Sentinela",
+            "classEffectsSlots": [
+                {"description": "Escudo Vivo", "effects": [{"targetStat": "VIDA", "modifierType": "FLAT", "value": 30}]},
+                {"description": "Muralha", "effects": [{"targetStat": "ARMADURA", "modifierType": "FLAT", "value": 20}]},
+            ],
+            "nodes": [],
+        }
+
+        chars = copy.deepcopy(init_sync["characters"])
+        c1 = chars[0]
+        c1["level"] = 15
+        c1["baseMaxHp"] = 100
+        c1["baseMaxArmor"] = 10
+        c1["baseAttack"] = 5
+        c1["raceId"] = "race_humano"
+        c1["classId"] = "cls_sentinela"
+        c1["subclassId"] = "cls_legacy_berserker"
+        # Attempt to pass SUPREMA as inheritedNodeId -> backend normalization must reject SUPREMA and set inheritedNodeId=None!
+        c1["subclassConfig"] = {
+            "subclassId": "cls_legacy_berserker",
+            "baseReplacedSlotIndex": 0,  # Replaces Sentinela Slot 1 (+30 VIDA), keeps Slot 2 (+20 ARMADURA)
+            "subclassSelectedSlotIndex": 0,  # Picks Berserker migrated Slot 1 (+12 ATAQUE)
+            "inheritedNodeId": "nd_ber_suprema",
+        }
+
+        ws.send_json({"type": "update_state", "classes": [legacy_cls, modern_cls], "characters": chars})
+        sync = _drain_until_type(ws, "state_sync")
+
+        ber_synced = next(c for c in sync["classes"] if c["id"] == "cls_legacy_berserker")
+        assert "isSubclass" not in ber_synced
+        assert len(ber_synced["classEffectsSlots"]) == 2
+        assert ber_synced["classEffectsSlots"][0]["description"] == "Fúria Sangrenta"
+        assert ber_synced["classEffectsSlots"][0]["effects"] == [{"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 12}]
+        assert ber_synced["classEffectsSlots"][1] == {"description": "", "effects": []}
+
+        c1_synced = next(c for c in sync["characters"] if c["id"] == c1["id"])
+        assert c1_synced["subclassConfig"]["inheritedNodeId"] is None  # SUPREMA rejected!
+        assert c1_synced["maxHp"] == 100  # Sentinela Slot 1 (+30) was replaced!
+        assert c1_synced["maxArmor"] == 30  # 10 base + 20 Sentinela Slot 2 kept!
+        assert c1_synced["attack"] == 17  # 5 base + 12 Berserker Slot 1 applied!
 
 
 

@@ -217,6 +217,34 @@ def compute_stat_with_modifiers(
     return apply_rounding(raw_final, rounding_mode)
 
 
+def extract_class_effect_slots(cls_obj: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Extrai os 2 slots de efeitos de uma Classe (com retrocompatibilidade automática do formato antigo para o Slot 1)."""
+    raw_slots = cls_obj.get("classEffectsSlots")
+    if isinstance(raw_slots, list) and len(raw_slots) > 0:
+        slots: List[Dict[str, Any]] = []
+        for idx in range(2):
+            s = raw_slots[idx] if idx < len(raw_slots) and isinstance(raw_slots[idx], dict) else {}
+            effs = s.get("effects") if isinstance(s.get("effects"), list) else (
+                s.get("modifiers") if isinstance(s.get("modifiers"), list) else []
+            )
+            slots.append(
+                {
+                    "description": str(s.get("description") or "").strip(),
+                    "effects": [e for e in effs if isinstance(e, dict)],
+                }
+            )
+        return slots
+
+    legacy_effs = cls_obj.get("completionEffects") if isinstance(cls_obj.get("completionEffects"), list) else (
+        cls_obj.get("classEffects") if isinstance(cls_obj.get("classEffects"), list) else []
+    )
+    legacy_desc = str(cls_obj.get("completionDescription") or cls_obj.get("classEffectDescription") or "").strip()
+    return [
+        {"description": legacy_desc, "effects": [e for e in legacy_effs if isinstance(e, dict)]},
+        {"description": "", "effects": []},
+    ]
+
+
 def compute_character_derived_stats(
     char: Dict[str, Any],
     items_catalog: List[Dict[str, Any]],
@@ -406,41 +434,56 @@ def compute_character_derived_stats(
             else:
                 flat_mods[t_stat] += val
 
-    # 2. Classes & Subclasses (Efeito de Classe/Subclasse imediato) + Árvores de Habilidades (100% + Nós unificados com teto 3/3 Passivas Ativas)
+    # 2. Classes (2 Efeitos de Classe + Subclasse Nv. 15+ com substituição 1-por-1 e 1 nó herdado) + Árvores de Habilidades (20 pts = 100% + teto 3/3 Passivas Ativas)
     char_progress = char.get("skillTreeProgress")
     if not isinstance(char_progress, dict):
         char_progress = {}
         char["skillTreeProgress"] = char_progress
 
-    equipped_classes: List[Dict[str, Any]] = []
+    base_cls: Optional[Dict[str, Any]] = None
+    active_sub_cls: Optional[Dict[str, Any]] = None
+    active_sub_cfg: Optional[Dict[str, Any]] = None
+
     if not char.get("isEnemy"):
         cls_list = [c for c in (classes_catalog or []) if isinstance(c, dict)]
         char_lvl = max(1, int(char.get("level", 1) or 1))
         cid = str(char.get("classId") or "").strip()
-        scid = str(char.get("subclassId") or "").strip()
-        base_cls = next((c for c in cls_list if c.get("id") == cid and not c.get("isSubclass")), None)
-        sub_cls = next(
-            (c for c in cls_list if char_lvl >= 15 and c.get("id") == scid and bool(c.get("isSubclass"))),
-            None,
-        )
-        for eq_cls in (base_cls, sub_cls):
-            if not eq_cls:
-                continue
-            equipped_classes.append(eq_cls)
-            # Aplicação imediata do Efeito de Classe / Efeito de Subclasse ao escolher
-            effs = list(eq_cls.get("completionEffects") or eq_cls.get("classEffects") or [])
-            if eq_cls.get("id") == cid and isinstance(char.get("subclassInheritance"), dict):
-                inh = char["subclassInheritance"]
-                rep_idx = inh.get("replacedEffectIndex")
-                inh_eff = inh.get("inheritedEffect")
-                if rep_idx is not None and inh_eff and isinstance(inh_eff, dict):
-                    try:
-                        rep_idx_int = int(rep_idx)
-                        if 0 <= rep_idx_int < len(effs):
-                            effs[rep_idx_int] = inh_eff
-                    except (ValueError, TypeError):
-                        pass
-            for c_eff in effs:
+        base_cls = next((c for c in cls_list if c.get("id") == cid), None) if cid else None
+
+        raw_cfg = char.get("subclassConfig") if isinstance(char.get("subclassConfig"), dict) else None
+        scid = str((raw_cfg.get("subclassId") if raw_cfg else None) or char.get("subclassId") or "").strip()
+        if char_lvl >= 15 and scid and scid != cid:
+            active_sub_cls = next((c for c in cls_list if c.get("id") == scid), None)
+            if active_sub_cls and isinstance(raw_cfg, dict):
+                active_sub_cfg = raw_cfg
+
+        if base_cls:
+            base_slots = extract_class_effect_slots(base_cls)
+            if (
+                active_sub_cls is not None
+                and active_sub_cfg is not None
+                and active_sub_cfg.get("baseReplacedSlotIndex") in (0, 1)
+                and active_sub_cfg.get("subclassSelectedSlotIndex") in (0, 1)
+            ):
+                rep_idx = int(active_sub_cfg["baseReplacedSlotIndex"])
+                sub_idx = int(active_sub_cfg["subclassSelectedSlotIndex"])
+                kept_idx = 1 - rep_idx
+                sub_slots = extract_class_effect_slots(active_sub_cls)
+                for c_eff in base_slots[kept_idx]["effects"]:
+                    _apply_eff_to_mods(c_eff, 1.0)
+                for c_eff in sub_slots[sub_idx]["effects"]:
+                    _apply_eff_to_mods(c_eff, 1.0)
+            else:
+                for slot in base_slots:
+                    for c_eff in slot["effects"]:
+                        _apply_eff_to_mods(c_eff, 1.0)
+        elif (
+            active_sub_cls is not None
+            and active_sub_cfg is not None
+            and active_sub_cfg.get("subclassSelectedSlotIndex") in (0, 1)
+        ):
+            sub_slots = extract_class_effect_slots(active_sub_cls)
+            for c_eff in sub_slots[int(active_sub_cfg["subclassSelectedSlotIndex"])]["effects"]:
                 _apply_eff_to_mods(c_eff, 1.0)
 
     active_passives_applied = 0
@@ -531,25 +574,29 @@ def compute_character_derived_stats(
             for c_eff in (container.get("completionEffects") or []):
                 _apply_eff_to_mods(c_eff, 1.0)
 
-    for eq_cls in equipped_classes:
-        _process_container_nodes(eq_cls, is_class_entity=True)
+    if base_cls:
+        _process_container_nodes(base_cls, is_class_entity=True)
+
+    # Habilidade herdada da Subclasse (1 único nó exclusivo: TALENTO, ATIVA ou PASSIVA — nunca SUPREMA)
+    if active_sub_cls is not None and active_sub_cfg is not None:
+        inh_node_id = str(active_sub_cfg.get("inheritedNodeId") or "").strip()
+        if inh_node_id and isinstance(active_sub_cls.get("nodes"), list):
+            inh_node = next(
+                (
+                    n
+                    for n in active_sub_cls["nodes"]
+                    if isinstance(n, dict)
+                    and str(n.get("id") or "") == inh_node_id
+                    and str(n.get("category") or "TALENTO").upper() in ("TALENTO", "ATIVA", "PASSIVA")
+                ),
+                None,
+            )
+            if inh_node:
+                _process_container_nodes({"nodes": [inh_node]}, is_class_entity=True)
 
     for tree in (skill_trees or []):
         if isinstance(tree, dict):
             _process_container_nodes(tree, is_class_entity=False)
-
-    # Herança de Subclasse: Habilidade herdada de outra classe (1 nó exclusivo)
-    if isinstance(char.get("subclassInheritance"), dict):
-        inh = char["subclassInheritance"]
-        other_cid = inh.get("otherClassId")
-        inh_node_id = inh.get("inheritedNodeId")
-        if other_cid and inh_node_id:
-            cls_list = [c for c in (classes_catalog or []) if isinstance(c, dict)]
-            other_cls = next((c for c in cls_list if c.get("id") == other_cid), None)
-            if other_cls and isinstance(other_cls.get("nodes"), list):
-                inh_node = next((n for n in other_cls["nodes"] if isinstance(n, dict) and n.get("id") == inh_node_id), None)
-                if inh_node:
-                    _process_container_nodes({"nodes": [inh_node]}, is_class_entity=True)
 
     base_attrs = char.get("attributes") or {}
     effective_attrs: Dict[str, Dict[str, Any]] = {}
