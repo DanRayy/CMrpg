@@ -28,9 +28,9 @@
   <!-- Iconify Web Component (game-icons) -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <!-- Estilos Customizados -->
-  <link rel="stylesheet" href="styles.css?v=1.17.5" />
+  <link rel="stylesheet" href="styles.css?v=1.17.6" />
 </head>
-<body class="min-h-screen flex select-none">
+<body class="min-h-screen flex select-none icon-tooltips-enabled">
 
   <!-- Camada Superior de Cursores Colaborativos em Tempo Real (Figma/Miro Style) -->
   <div id="multiplayer-cursors-layer" class="multiplayer-cursors-layer" aria-hidden="true"></div>
@@ -527,35 +527,42 @@
               <span id="mesa-battle-round-label">BATALHA ATIVA</span>
             </span>
 
-            <button
-              type="button"
-              id="btn-spawn-enemy"
-              class="master-only-el rounded-lg px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 font-extrabold flex items-center gap-1.5 shadow-md transition"
-              title="Trazer instâncias de inimigos do Bestiário para a Mesa"
-            >
-              <iconify-icon icon="game-icons:monster-grasp" class="text-base"></iconify-icon>
-              <span>TRAZER INIMIGO</span>
-            </button>
+            <div class="t-tt-group flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-spawn-enemy"
+                data-tooltip="Trazer Inimigo"
+                aria-label="Trazer Inimigo"
+                class="master-only-el t-tt-trigger tt-compact-btn rounded-lg px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 font-extrabold flex items-center gap-1.5 shadow-md transition"
+              >
+                <iconify-icon icon="game-icons:monster-grasp" class="text-base shrink-0"></iconify-icon>
+                <span class="tt-btn-label">TRAZER INIMIGO</span>
+              </button>
 
-            <button
-              type="button"
-              id="btn-battle-toggle"
-              class="master-only-el rounded-lg px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition"
-              title="Iniciar ou Encerrar Batalha e Ordem de Turnos"
-            >
-              <iconify-icon id="btn-battle-toggle-icon" icon="game-icons:crossed-swords" class="text-base"></iconify-icon>
-              <span id="btn-battle-toggle-text">INICIAR BATALHA</span>
-            </button>
+              <button
+                type="button"
+                id="btn-battle-toggle"
+                data-tooltip="Iniciar Batalha"
+                aria-label="Iniciar ou Encerrar Batalha"
+                class="master-only-el t-tt-trigger tt-compact-btn rounded-lg px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition"
+              >
+                <iconify-icon id="btn-battle-toggle-icon" icon="game-icons:crossed-swords" class="text-base shrink-0"></iconify-icon>
+                <span id="btn-battle-toggle-text" class="tt-btn-label">INICIAR BATALHA</span>
+              </button>
 
-            <button
-              type="button"
-              id="btn-bulk-rewards"
-              class="master-only-el px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
-              title="Conceder XP ou Pontos de Atributo em Lote"
-            >
-              <iconify-icon icon="game-icons:chest"></iconify-icon>
-              <span>XP em Lote</span>
-            </button>
+              <button
+                type="button"
+                id="btn-bulk-rewards"
+                data-tooltip="Conceder XP / Atributos em Lote"
+                aria-label="Conceder XP / Atributos em Lote"
+                class="master-only-el t-tt-trigger tt-compact-btn px-3 py-1.5 text-xs font-serif-fantasy uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
+              >
+                <iconify-icon icon="game-icons:chest" class="text-base shrink-0"></iconify-icon>
+                <span class="tt-btn-label">XP em Lote</span>
+              </button>
+
+              <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
+            </div>
 
             <button
               id="btn-create-char"
@@ -648,34 +655,42 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              id="btn-fichas-spawn-enemy"
-              class="master-only-el rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 font-extrabold flex items-center gap-1.5 shadow-md transition"
-              title="Trazer instâncias de inimigos do Bestiário para a mesa de combate"
-            >
-              <iconify-icon icon="game-icons:monster-grasp" class="text-base"></iconify-icon>
-              <span>TRAZER INIMIGO</span>
-            </button>
+            <div class="t-tt-group flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-fichas-spawn-enemy"
+                data-tooltip="Trazer Inimigo"
+                aria-label="Trazer Inimigo"
+                class="master-only-el t-tt-trigger tt-compact-btn rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 font-extrabold flex items-center gap-1.5 shadow-md transition"
+              >
+                <iconify-icon icon="game-icons:monster-grasp" class="text-base shrink-0"></iconify-icon>
+                <span class="tt-btn-label">TRAZER INIMIGO</span>
+              </button>
 
-            <button
-              type="button"
-              id="btn-fichas-battle-toggle"
-              class="master-only-el rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition"
-              title="Iniciar ou Encerrar Batalha e Ordem de Turnos"
-            >
-              <iconify-icon id="btn-fichas-battle-toggle-icon" icon="game-icons:crossed-swords" class="text-base"></iconify-icon>
-              <span id="btn-fichas-battle-toggle-text">INICIAR BATALHA</span>
-            </button>
+              <button
+                type="button"
+                id="btn-fichas-battle-toggle"
+                data-tooltip="Iniciar Batalha"
+                aria-label="Iniciar ou Encerrar Batalha"
+                class="master-only-el t-tt-trigger tt-compact-btn rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition"
+              >
+                <iconify-icon id="btn-fichas-battle-toggle-icon" icon="game-icons:crossed-swords" class="text-base shrink-0"></iconify-icon>
+                <span id="btn-fichas-battle-toggle-text" class="tt-btn-label">INICIAR BATALHA</span>
+              </button>
 
-            <button
-              type="button"
-              id="btn-fichas-bulk-rewards"
-              class="master-only-el px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
-            >
-              <iconify-icon icon="game-icons:chest"></iconify-icon>
-              <span>Conceder XP / Atributos em Lote</span>
-            </button>
+              <button
+                type="button"
+                id="btn-fichas-bulk-rewards"
+                data-tooltip="Conceder XP / Atributos em Lote"
+                aria-label="Conceder XP / Atributos em Lote"
+                class="master-only-el t-tt-trigger tt-compact-btn px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
+              >
+                <iconify-icon icon="game-icons:chest" class="text-base shrink-0"></iconify-icon>
+                <span class="tt-btn-label">Conceder XP / Atributos em Lote</span>
+              </button>
+
+              <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
+            </div>
 
             <button
               id="btn-fichas-create-char"
@@ -733,13 +748,14 @@
 
         <!-- Filtros do Catálogo -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-1.5" id="catalog-type-filters">
-            <button type="button" data-item-type="ALL" class="px-3 py-1.5 rounded-lg text-xs font-bold btn-gold">Todos</button>
-            <button type="button" data-item-type="ARMADURA" class="px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1.5"><iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon> <span>Armaduras</span></button>
-            <button type="button" data-item-type="ARMA" class="px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1.5"><iconify-icon icon="game-icons:gladius"></iconify-icon> <span>Armas</span></button>
-            <button type="button" data-item-type="ACESSORIO" class="px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1.5"><iconify-icon icon="game-icons:ring"></iconify-icon> <span>Acessórios</span></button>
-            <button type="button" data-item-type="CONSUMIVEL" class="px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1.5"><iconify-icon icon="game-icons:health-potion"></iconify-icon> <span>Consumíveis</span></button>
-            <button type="button" data-item-type="OUTRO" class="px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1.5"><iconify-icon icon="game-icons:knapsack"></iconify-icon> <span>Outros</span></button>
+          <div class="t-tt-group flex flex-wrap items-center gap-1.5" id="catalog-type-filters">
+            <button type="button" data-item-type="ALL" data-tooltip="Todos" aria-label="Todos" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold btn-gold flex items-center justify-center gap-1.5"><iconify-icon icon="lucide:layout-grid" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Todos</span></button>
+            <button type="button" data-item-type="ARMADURA" data-tooltip="Armaduras" aria-label="Armaduras" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5"><iconify-icon icon="game-icons:breastplate" class="icon-armor text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Armaduras</span></button>
+            <button type="button" data-item-type="ARMA" data-tooltip="Armas" aria-label="Armas" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5"><iconify-icon icon="game-icons:gladius" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Armas</span></button>
+            <button type="button" data-item-type="ACESSORIO" data-tooltip="Acessórios" aria-label="Acessórios" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5"><iconify-icon icon="game-icons:ring" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Acessórios</span></button>
+            <button type="button" data-item-type="CONSUMIVEL" data-tooltip="Consumíveis" aria-label="Consumíveis" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5"><iconify-icon icon="game-icons:health-potion" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Consumíveis</span></button>
+            <button type="button" data-item-type="OUTRO" data-tooltip="Outros" aria-label="Outros" class="t-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5"><iconify-icon icon="game-icons:knapsack" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Outros</span></button>
+            <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
           </div>
           <input
             id="catalog-search-input"
@@ -3186,6 +3202,23 @@
           </div>
         </div>
 
+        <!-- SEÇÃO 1B: BOTÕES COMPACTOS COM TOOLTIP ANIMADO -->
+        <div class="p-3.5 rounded-xl border border-amber-500/20 bg-stone-900/60 space-y-2">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg text-amber-400 flex items-center"><iconify-icon icon="lucide:message-square"></iconify-icon></span>
+              <div>
+                <span class="font-bold text-sm text-stone-100 font-serif-fantasy block">Botões Compactos com Tooltip Animado</span>
+                <p class="text-[11px] text-stone-400 leading-snug">Exibe apenas ícones nos filtros e barras de ação e revela rótulos em bolhas deslizantes ao passar o mouse.</p>
+              </div>
+            </div>
+            <label class="fantasy-toggle shrink-0" title="Ativar ou desativar botões compactos com tooltip animado">
+              <input type="checkbox" id="pref-icon-tooltips-toggle" checked />
+              <span class="fantasy-toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
         <!-- SEÇÃO 2: ANIMAÇÃO 3D DOS CARDS -->
         <div class="p-3.5 rounded-xl border border-amber-500/20 bg-stone-900/60 space-y-3">
           <div class="flex items-center justify-between gap-3">
@@ -3205,7 +3238,7 @@
           <div id="pref-card-tilt-strength-wrap" class="pt-2.5 border-t app-divider-border space-y-1.5 transition">
             <div class="flex items-center justify-between">
               <span class="font-semibold text-stone-300 text-xs">Intensidade da Inclinação (TILT_STRENGTH)</span>
-              <span id="pref-card-tilt-strength-val" class="font-mono font-bold text-amber-300 text-xs">3.0°</span>
+              <span id="pref-card-tilt-strength-val" class="font-mono font-bold text-amber-300 text-xs">0.5°</span>
             </div>
             <input
               type="range"
@@ -3213,7 +3246,7 @@
               min="0.1"
               max="3"
               step="0.1"
-              value="3"
+              value="0.5"
               class="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-stone-800 accent-amber-500"
             />
           </div>
@@ -3373,7 +3406,7 @@
           type="button"
           id="btn-pref-reset-defaults"
           class="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-400 hover:text-amber-300 border border-stone-700/60 hover:border-amber-500/40 bg-stone-800/40 transition flex items-center gap-1.5"
-          title="Restaurar Inclinação 3D (Ativa em 3.0°) e Volume Master (25%)"
+          title="Restaurar Tooltips Compactos, Inclinação 3D (0.5°) e Volume Master (25%)"
         >
           <iconify-icon icon="game-icons:anticlockwise-rotation"></iconify-icon>
           <span>Restaurar Padrão (25%)</span>
@@ -4821,12 +4854,12 @@
   </div>
 
     <!-- Módulos Sequenciais da Aplicação -->
-    <script src="js/01-core-state.js?v=1.17.5"></script>
-    <script src="js/02-websocket-combat.js?v=1.17.5"></script>
-    <script src="js/03-tabs-renderers.js?v=1.17.5"></script>
-    <script src="js/04-modals-character-buffs.js?v=1.17.5"></script>
-    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.5"></script>
-    <script src="js/05b-mesa-board.js?v=1.17.5"></script>
-    <script src="js/06-events-init.js?v=1.17.5"></script>
+    <script src="js/01-core-state.js?v=1.17.6"></script>
+    <script src="js/02-websocket-combat.js?v=1.17.6"></script>
+    <script src="js/03-tabs-renderers.js?v=1.17.6"></script>
+    <script src="js/04-modals-character-buffs.js?v=1.17.6"></script>
+    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.6"></script>
+    <script src="js/05b-mesa-board.js?v=1.17.6"></script>
+    <script src="js/06-events-init.js?v=1.17.6"></script>
 </body>
 </html>

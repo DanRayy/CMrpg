@@ -402,8 +402,9 @@
           data-action="open-buffs-nerfs"
           data-char-id="${escapeHtml(char.id)}"
           data-buffs-sig="${escapeHtml(buffsNerfsSig)}"
-          title="Buffs & Nerfs (Efeitos Ativos)"
-          class="char-dock-btn relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+          data-tooltip="Buffs & Nerfs"
+          aria-label="Buffs & Nerfs (Efeitos Ativos)"
+          class="char-dock-btn t-tt-trigger relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
         >
           <iconify-icon icon="game-icons:arrows-shield"></iconify-icon>
           ${
@@ -421,8 +422,9 @@
         topButtonsHtml = `
           <button
             type="button"
-            title="Ficha e habilidades ocultas pelo Mestre"
-            class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm opacity-40 cursor-not-allowed shrink-0"
+            data-tooltip="Ficha Oculta pelo Mestre"
+            aria-label="Ficha e habilidades ocultas pelo Mestre"
+            class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm opacity-40 cursor-not-allowed shrink-0"
           >
             <iconify-icon icon="game-icons:blindfold"></iconify-icon>
           </button>
@@ -433,8 +435,9 @@
             type="button"
             data-action="open-sheet"
             data-char-id="${escapeHtml(char.id)}"
-            title="Abrir Ficha Completa do Inimigo (Atributos, Resistências e Habilidades)"
-            class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+            data-tooltip="Ficha do Inimigo"
+            aria-label="Abrir Ficha Completa do Inimigo"
+            class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
           >
             <iconify-icon icon="game-icons:tied-scroll"></iconify-icon>
           </button>
@@ -442,8 +445,9 @@
             type="button"
             data-action="open-resistances"
             data-char-id="${escapeHtml(char.id)}"
-            title="Painel de Acúmulos"
-            class="char-dock-btn relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+            data-tooltip="Acúmulos"
+            aria-label="Painel de Acúmulos"
+            class="char-dock-btn t-tt-trigger relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
           >
             <iconify-icon icon="game-icons:round-bottom-flask"></iconify-icon>
             ${
@@ -461,8 +465,9 @@
                   type="button"
                   data-action="dismiss-enemy"
                   data-char-id="${escapeHtml(char.id)}"
-                  title="Remover da Mesa (Despachar)"
-                  class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm text-rose-400 hover:bg-rose-950/60 shrink-0 transition"
+                  data-tooltip="Despachar da Mesa"
+                  aria-label="Remover da Mesa (Despachar)"
+                  class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm text-rose-400 hover:bg-rose-950/60 shrink-0 transition"
                 >
                   <iconify-icon icon="game-icons:portal"></iconify-icon>
                 </button>`
@@ -478,8 +483,9 @@
                 type="button"
                 data-action="open-sheet"
                 data-char-id="${escapeHtml(char.id)}"
-                title="${canEdit ? 'Abrir Ficha Completa, 5 Atributos e Habilidades' : 'Visualizar Ficha do Personagem (Somente Leitura)'}"
-                class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+                data-tooltip="${canEdit ? 'Ficha' : 'Visualizar Ficha'}"
+                aria-label="${canEdit ? 'Abrir Ficha Completa, 5 Atributos e Habilidades' : 'Visualizar Ficha do Personagem (Somente Leitura)'}"
+                class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
               >
                 <iconify-icon icon="game-icons:tied-scroll"></iconify-icon>
               </button>`
@@ -491,8 +497,9 @@
                 type="button"
                 data-action="open-inventory"
                 data-char-id="${escapeHtml(char.id)}"
-                title="${canEdit ? 'Abrir Inventário 3x(Infinito) com Filtros e Pesquisa' : 'Visualizar Inventário (Somente Leitura)'}"
-                class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+                data-tooltip="${canEdit ? 'Inventário' : 'Visualizar Inventário'}"
+                aria-label="${canEdit ? 'Abrir Inventário' : 'Visualizar Inventário (Somente Leitura)'}"
+                class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
               >
                 <iconify-icon icon="game-icons:knapsack"></iconify-icon>
               </button>`
@@ -502,8 +509,9 @@
           type="button"
           data-action="open-resistances"
           data-char-id="${escapeHtml(char.id)}"
-          title="Painel de Acúmulos"
-          class="char-dock-btn relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+          data-tooltip="Acúmulos"
+          aria-label="Painel de Acúmulos"
+          class="char-dock-btn t-tt-trigger relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
         >
           <iconify-icon icon="game-icons:round-bottom-flask"></iconify-icon>
           ${
@@ -520,8 +528,9 @@
                 type="button"
                 data-action="open-edit"
                 data-char-id="${escapeHtml(char.id)}"
-                title="Editar Personagem"
-                class="char-dock-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+                data-tooltip="Editar"
+                aria-label="Editar Personagem"
+                class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
               >
                 <iconify-icon icon="game-icons:quill-ink"></iconify-icon>
               </button>`
@@ -730,8 +739,9 @@
             </div>
 
             <!-- Container Fosco Agrupado de Ícones no Topo Direito -->
-            <div class="char-card-icon-dock flex items-center gap-0.5 bg-[#12100d] border border-[#fff4e0]/10 rounded-xl p-1 shrink-0">
+            <div class="char-card-icon-dock t-tt-group flex items-center gap-0.5 bg-[#12100d] border border-[#fff4e0]/10 rounded-xl p-1 shrink-0">
               ${topButtonsHtml}
+              <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
             </div>
           </div>
 
@@ -1421,13 +1431,14 @@
 
       <!-- Barra de Filtros da Loja -->
       <div class="fantasy-card p-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-1.5" id="shop-type-filters">
-          <button type="button" data-shop-item-type="ALL" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ALL' ? 'btn-gold' : 'app-secondary-btn'}">Todos</button>
-          <button type="button" data-shop-item-type="ARMADURA" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ARMADURA' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon> <span>Armaduras</span></button>
-          <button type="button" data-shop-item-type="ARMA" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ARMA' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:gladius"></iconify-icon> <span>Armas</span></button>
-          <button type="button" data-shop-item-type="ACESSORIO" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ACESSORIO' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:ring"></iconify-icon> <span>Acessórios</span></button>
-          <button type="button" data-shop-item-type="CONSUMIVEL" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'CONSUMIVEL' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:health-potion"></iconify-icon> <span>Consumíveis</span></button>
-          <button type="button" data-shop-item-type="OUTRO" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'OUTRO' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:knapsack"></iconify-icon> <span>Outros</span></button>
+        <div class="t-tt-group flex flex-wrap items-center gap-1.5" id="shop-type-filters">
+          <button type="button" data-shop-item-type="ALL" data-tooltip="Todos" aria-label="Todos" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ALL' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="lucide:layout-grid" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Todos</span></button>
+          <button type="button" data-shop-item-type="ARMADURA" data-tooltip="Armaduras" aria-label="Armaduras" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ARMADURA' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:breastplate" class="icon-armor text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Armaduras</span></button>
+          <button type="button" data-shop-item-type="ARMA" data-tooltip="Armas" aria-label="Armas" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ARMA' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:gladius" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Armas</span></button>
+          <button type="button" data-shop-item-type="ACESSORIO" data-tooltip="Acessórios" aria-label="Acessórios" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'ACESSORIO' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:ring" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Acessórios</span></button>
+          <button type="button" data-shop-item-type="CONSUMIVEL" data-tooltip="Consumíveis" aria-label="Consumíveis" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'CONSUMIVEL' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:health-potion" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Consumíveis</span></button>
+          <button type="button" data-shop-item-type="OUTRO" data-tooltip="Outros" aria-label="Outros" class="t-tt-trigger tt-compact-btn px-2.5 py-1.5 rounded-lg text-xs font-bold ${typeFilter === 'OUTRO' ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1"><iconify-icon icon="game-icons:knapsack" class="text-sm shrink-0"></iconify-icon> <span class="tt-btn-label">Outros</span></button>
+          <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
         </div>
         <div class="flex items-center gap-2 flex-1 sm:flex-initial min-w-[200px]">
           <div class="relative flex-1">

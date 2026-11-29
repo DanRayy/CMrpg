@@ -2058,7 +2058,7 @@
     const STORAGE_KEY_CARD_TILT_PREFS = 'cmrpg_card_tilt_preferences_v1';
     const DEFAULT_TILT_PREFS = {
       enabled: true,
-      strength: 3,
+      strength: 0.5,
     };
 
     let tiltPrefs = { ...DEFAULT_TILT_PREFS };
@@ -2138,10 +2138,74 @@
     window.CardTiltPrefs = CardTiltPrefs;
   }
 
+  const TooltipPrefs = (() => {
+    const STORAGE_KEY_ICON_TOOLTIPS = 'cmrpg_icon_tooltips_enabled_v1';
+    const DEFAULT_ENABLED = true;
+    let iconTooltipsEnabled = DEFAULT_ENABLED;
+
+    function applyBodyClass() {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.toggle('icon-tooltips-enabled', iconTooltipsEnabled);
+      }
+    }
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_ICON_TOOLTIPS);
+        if (raw === 'true') iconTooltipsEnabled = true;
+        else if (raw === 'false') iconTooltipsEnabled = false;
+      } catch (_) {}
+      applyBodyClass();
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(STORAGE_KEY_ICON_TOOLTIPS, iconTooltipsEnabled ? 'true' : 'false');
+      } catch (_) {}
+    }
+
+    load();
+
+    function isEnabled() {
+      return Boolean(iconTooltipsEnabled);
+    }
+
+    function setEnabled(val) {
+      iconTooltipsEnabled = Boolean(val);
+      applyBodyClass();
+      save();
+      if (!iconTooltipsEnabled && typeof window !== 'undefined' && typeof window.hideAllAnimatedTooltips === 'function') {
+        window.hideAllAnimatedTooltips();
+      }
+    }
+
+    function resetDefaults() {
+      iconTooltipsEnabled = DEFAULT_ENABLED;
+      applyBodyClass();
+      save();
+      return iconTooltipsEnabled;
+    }
+
+    return {
+      isEnabled,
+      setEnabled,
+      resetDefaults,
+    };
+  })();
+
+  if (typeof window !== 'undefined') {
+    window.TooltipPrefs = TooltipPrefs;
+  }
+
   function syncPreferencesUI() {
     const toggleInput = document.getElementById('pref-notifications-toggle');
     if (toggleInput) {
       toggleInput.checked = Boolean(notificationsEnabled);
+    }
+
+    const iconTtToggle = document.getElementById('pref-icon-tooltips-toggle');
+    if (iconTtToggle) {
+      iconTtToggle.checked = TooltipPrefs.isEnabled();
     }
 
     const tiltPrefs = CardTiltPrefs.getPreferences();

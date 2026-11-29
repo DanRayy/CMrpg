@@ -49,6 +49,18 @@
       }
     });
 
+    // Toggle de Botões Compactos com Tooltip Animado
+    document.getElementById('pref-icon-tooltips-toggle')?.addEventListener('change', (e) => {
+      if (typeof TooltipPrefs !== 'undefined' && typeof TooltipPrefs.setEnabled === 'function') {
+        TooltipPrefs.setEnabled(e.target.checked);
+      } else {
+        document.body.classList.toggle('icon-tooltips-enabled', Boolean(e.target.checked));
+      }
+      if (typeof syncPreferencesUI === 'function') {
+        syncPreferencesUI();
+      }
+    });
+
     // Controles de Animação 3D dos Cards (Ativar/Desativar + Intensidade TILT_STRENGTH)
     document.getElementById('pref-card-tilt-toggle')?.addEventListener('change', (e) => {
       if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.setEnabled === 'function') {
@@ -62,7 +74,7 @@
     const prefTiltSlider = document.getElementById('pref-card-tilt-strength');
     const prefTiltVal = document.getElementById('pref-card-tilt-strength-val');
     prefTiltSlider?.addEventListener('input', (e) => {
-      const num = Math.max(0.1, Math.min(3, Number(e.target.value || 3)));
+      const num = Math.max(0.1, Math.min(3, Number(e.target.value || 0.5)));
       if (prefTiltVal) prefTiltVal.textContent = `${num.toFixed(1)}°`;
       if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.setStrength === 'function') {
         CardTiltPrefs.setStrength(num);
@@ -107,10 +119,13 @@
       if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.resetDefaults === 'function') {
         CardTiltPrefs.resetDefaults();
       }
+      if (typeof TooltipPrefs !== 'undefined' && typeof TooltipPrefs.resetDefaults === 'function') {
+        TooltipPrefs.resetDefaults();
+      }
       if (typeof syncPreferencesUI === 'function') {
         syncPreferencesUI();
       }
-      showToast('Preferências restauradas ao padrão (Inclinação 3D: 3.0°, Volume Master: 25%).', 'info');
+      showToast('Preferências restauradas ao padrão (Tooltips Ativos, Inclinação 3D: 0.5°, Volume Master: 25%).', 'info');
     });
 
     // Toggle de Descrições Longas de Itens
@@ -1405,8 +1420,8 @@
         document.querySelectorAll('#catalog-type-filters [data-item-type]').forEach((b) => {
           b.className =
             b === btn
-              ? 'px-3 py-1.5 rounded-lg text-xs font-bold btn-gold'
-              : 'px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn';
+              ? 't-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold btn-gold flex items-center justify-center gap-1.5'
+              : 't-tt-trigger tt-compact-btn px-3 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center justify-center gap-1.5';
         });
         renderCatalogTab();
       });
@@ -3789,7 +3804,7 @@
     const getTiltPrefs = () =>
       typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.getPreferences === 'function'
         ? CardTiltPrefs.getPreferences()
-        : { enabled: true, strength: 3 };
+        : { enabled: true, strength: 0.5 };
 
     const reducedMotionQuery =
       typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -3958,7 +3973,7 @@
           if (rect.width <= 0 || rect.height <= 0) return;
           const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
           const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
-          const tiltStrength = Math.max(0.1, Math.min(3, Number(prefs.strength || 3)));
+          const tiltStrength = Math.max(0.1, Math.min(3, Number(prefs.strength || 0.5)));
           const st = ensureCardState(card);
           st.hovered = true;
           st.targetX = -ny * tiltStrength;
@@ -3993,6 +4008,141 @@
   }
 
   // ===========================================================================
+  // Tooltips Animados Deslizantes nos Grupos de Botões (Transitions.dev — v1.17.6)
+  // ===========================================================================
+  function initAnimatedTooltipGroups() {
+    if (typeof document === 'undefined') return;
+
+    const isTooltipsEnabled = () => {
+      if (typeof TooltipPrefs !== 'undefined' && typeof TooltipPrefs.isEnabled === 'function') {
+        return TooltipPrefs.isEnabled();
+      }
+      return Boolean(document.body && document.body.classList.contains('icon-tooltips-enabled'));
+    };
+
+    const hideGroupTooltip = (group) => {
+      if (!group) return;
+      const tt = group.querySelector(':scope > .t-tt') || group.querySelector('.t-tt');
+      if (tt) tt.setAttribute('data-show', 'false');
+    };
+
+    const hideAllAnimatedTooltips = (exceptGroup = null) => {
+      document.querySelectorAll('.t-tt[data-show="true"]').forEach((tt) => {
+        if (exceptGroup && exceptGroup.contains(tt)) return;
+        tt.setAttribute('data-show', 'false');
+      });
+    };
+
+    if (typeof window !== 'undefined') {
+      window.hideAllAnimatedTooltips = () => hideAllAnimatedTooltips(null);
+    }
+
+    // Remove eventuais atributos title redundantes iniciais
+    document.querySelectorAll('.t-tt-trigger[data-tooltip][title]').forEach((el) => {
+      el.removeAttribute('title');
+    });
+
+    const showOrSlideTooltip = (trigger) => {
+      if (!trigger || !isTooltipsEnabled()) return;
+      if (trigger.hasAttribute('title')) {
+        trigger.removeAttribute('title');
+      }
+      const group = trigger.closest('.t-tt-group');
+      if (!group) return;
+      const tt = group.querySelector(':scope > .t-tt') || group.querySelector('.t-tt');
+      if (!tt) return;
+
+      const label = String(trigger.getAttribute('data-tooltip') || '').trim();
+      if (!label) {
+        tt.setAttribute('data-show', 'false');
+        return;
+      }
+
+      hideAllAnimatedTooltips(group);
+
+      const textEl = tt.querySelector('.t-tt-text') || tt;
+      textEl.textContent = label;
+
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(tt) : null;
+      const extraX = cs
+        ? (parseFloat(cs.paddingLeft) || 11) +
+          (parseFloat(cs.paddingRight) || 11) +
+          (parseFloat(cs.borderLeftWidth) || 1) +
+          (parseFloat(cs.borderRightWidth) || 1)
+        : 24;
+      const measuredWidth = Math.ceil((textEl.scrollWidth || 0) + extraX + 1);
+
+      let x = trigger.offsetLeft + (trigger.offsetWidth - measuredWidth) / 2;
+      const groupRect = group.getBoundingClientRect();
+      const scaleX = group.offsetWidth > 0 && groupRect.width > 0 ? groupRect.width / group.offsetWidth : 1;
+      const screenLeft = groupRect.left + x * scaleX;
+      const screenWidth = measuredWidth * scaleX;
+      const edgePad = 8;
+
+      if (screenLeft < edgePad) {
+        x += (edgePad - screenLeft) / scaleX;
+      } else if (screenLeft + screenWidth > window.innerWidth - edgePad) {
+        x -= (screenLeft + screenWidth - (window.innerWidth - edgePad)) / scaleX;
+      }
+
+      const wasShowing = tt.getAttribute('data-show') === 'true';
+      if (!wasShowing) {
+        tt.style.transition = 'none';
+        tt.style.width = `${measuredWidth}px`;
+        tt.style.setProperty('--tt-x', `${Math.round(x)}px`);
+        void tt.offsetWidth;
+        tt.style.transition = '';
+        tt.setAttribute('data-show', 'true');
+      } else {
+        tt.style.width = `${measuredWidth}px`;
+        tt.style.setProperty('--tt-x', `${Math.round(x)}px`);
+      }
+    };
+
+    document.addEventListener(
+      'pointerenter',
+      (e) => {
+        if (e.pointerType === 'touch') return;
+        if (e.target instanceof Element && e.target.matches('.t-tt-trigger[data-tooltip]')) {
+          showOrSlideTooltip(e.target);
+        }
+      },
+      true
+    );
+
+    document.addEventListener(
+      'pointerleave',
+      (e) => {
+        if (e.target instanceof Element && e.target.matches('.t-tt-group')) {
+          hideGroupTooltip(e.target);
+        }
+      },
+      true
+    );
+
+    document.addEventListener('focusin', (e) => {
+      const trigger = e.target instanceof Element ? e.target.closest('.t-tt-trigger[data-tooltip]') : null;
+      if (trigger) showOrSlideTooltip(trigger);
+    });
+
+    document.addEventListener('focusout', (e) => {
+      const group = e.target instanceof Element ? e.target.closest('.t-tt-group') : null;
+      if (!group) return;
+      const rel = e.relatedTarget;
+      if (rel instanceof Node && group.contains(rel)) return;
+      hideGroupTooltip(group);
+    });
+
+    document.addEventListener('click', (e) => {
+      const trigger = e.target instanceof Element ? e.target.closest('.t-tt-trigger[data-tooltip]') : null;
+      if (!trigger) return;
+      if (!trigger.hasAttribute('data-item-type') && !trigger.hasAttribute('data-shop-item-type')) {
+        hideGroupTooltip(trigger.closest('.t-tt-group'));
+      }
+    });
+  }
+
+  // ===========================================================================
   // Inicialização
   // ===========================================================================
   function init() {
@@ -4000,6 +4150,7 @@
     loadInitialLocalFallback();
     bindEvents();
     initReflectiveCardsTilt();
+    initAnimatedTooltipGroups();
     initMultiplayerCursorsTracking();
     renderAll();
     updateHistoryButtonsUI();

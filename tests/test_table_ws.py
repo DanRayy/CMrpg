@@ -401,10 +401,10 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
         assert sync["table"]["sizes"]["char_default_1"] == {"w": 72, "h": 96}
         assert sync["table"]["sizes"]["char_default_2"] == {"w": 420, "h": 468}
 
-        # Static asset query string must be v1.17.5
+        # Static asset query string must be v1.17.6
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.17.5" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.17.5" in resp.text
+        assert "js/01-core-state.js?v=1.17.6" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.17.6" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.17.5' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.17.5' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.17.5' in resp_html.text
+    assert 'styles.css?v=1.17.6' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.17.6' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.17.6' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -1495,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1546,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1583,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1601,7 +1601,7 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
@@ -1621,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1809,7 +1809,7 @@ def test_v1_17_1_reflective_cards_3d_spring_tilt_and_bevel(tmp_path: Path) -> No
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53051))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_html = client.get("/")
     assert 'id="pref-card-tilt-toggle"' in resp_html.text
@@ -1856,7 +1856,7 @@ def test_v1_17_5_modal_open_close_transitions(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53052))
 
-    assert main.app.version == "1.17.5"
+    assert main.app.version == "1.17.6"
 
     resp_css = client.get("/styles.css")
     assert resp_css.status_code == 200
@@ -1884,6 +1884,50 @@ def test_v1_17_5_modal_open_close_transitions(tmp_path: Path) -> None:
     resp_js6 = client.get("/js/06-events-init.js")
     assert "openModal('modal-image-viewer')" in resp_js6.text
     assert "closeModal('modal-image-viewer')" in resp_js6.text
+
+
+def test_v1_17_6_sliding_tooltips_and_default_tilt_half_degree(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client = TestClient(main.app, client=("127.0.0.1", 53053))
+
+    assert main.app.version == "1.17.6"
+
+    resp_html = client.get("/")
+    assert resp_html.status_code == 200
+    html = resp_html.text
+    assert "icon-tooltips-enabled" in html
+    assert 'id="pref-icon-tooltips-toggle"' in html
+    assert 'value="0.5"' in html
+    assert '0.5°' in html
+    assert 'class="t-tt-group flex flex-wrap items-center gap-1.5" id="catalog-type-filters"' in html
+
+    resp_css = client.get("/styles.css")
+    css = resp_css.text
+    assert "--tt-in-dur: 150ms;" in css
+    assert "--tt-out-dur: 50ms;" in css
+    assert "--tt-move-dur: 160ms;" in css
+    assert "--tt-bg: #181512;" in css
+    assert ".t-tt-group" in css
+    assert '.t-tt[data-show="true"]' in css
+    assert "body.icon-tooltips-enabled .tt-btn-label" in css
+
+    resp_js1 = client.get("/js/01-core-state.js")
+    js1 = resp_js1.text
+    assert "cmrpg_icon_tooltips_enabled_v1" in js1
+    assert "window.TooltipPrefs = TooltipPrefs" in js1
+    assert "strength: 0.5," in js1
+
+    resp_js3 = client.get("/js/03-tabs-renderers.js")
+    js3 = resp_js3.text
+    assert "char-card-icon-dock t-tt-group" in js3
+    assert 'id="shop-type-filters"' in js3
+    assert 'class="t-tt" role="tooltip"' in js3
+
+    resp_js6 = client.get("/js/06-events-init.js")
+    js6 = resp_js6.text
+    assert "function initAnimatedTooltipGroups()" in js6
+    assert "initAnimatedTooltipGroups();" in js6
+
 
 
 

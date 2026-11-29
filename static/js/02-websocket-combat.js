@@ -1917,16 +1917,19 @@
     ];
     pairs.forEach(({ btn, icon, text }) => {
       if (!btn || !text) return;
+      const isMesaBtn = btn.id === 'btn-battle-toggle';
+      const padCls = isMesaBtn ? 'px-3 py-1.5' : 'px-3.5 py-2';
+      btn.removeAttribute('title');
       if (battle.isActive) {
-        btn.className = `master-only-el rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/80 hover:bg-rose-900 border border-rose-500/70 text-rose-200 font-extrabold flex items-center gap-1.5 shadow-md transition${hiddenCls}`;
+        btn.className = `master-only-el t-tt-trigger tt-compact-btn rounded-lg ${padCls} text-xs font-serif-fantasy uppercase tracking-wider bg-rose-950/80 hover:bg-rose-900 border border-rose-500/70 text-rose-200 font-extrabold flex items-center gap-1.5 shadow-md transition${hiddenCls}`;
         if (icon) icon.setAttribute('icon', 'game-icons:skull-crossed-bones');
         text.textContent = 'ENCERRAR BATALHA';
-        btn.title = 'Encerrar o combate ativo e zerar contadores de turno e cargas';
+        btn.setAttribute('data-tooltip', 'Encerrar Batalha');
       } else {
-        btn.className = `master-only-el rounded-lg px-3.5 py-2 text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition${hiddenCls}`;
+        btn.className = `master-only-el t-tt-trigger tt-compact-btn rounded-lg ${padCls} text-xs font-serif-fantasy uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-md transition${hiddenCls}`;
         if (icon) icon.setAttribute('icon', 'game-icons:crossed-swords');
         text.textContent = 'INICIAR BATALHA';
-        btn.title = 'Configurar ordem e iniciar combate';
+        btn.setAttribute('data-tooltip', 'Iniciar Batalha');
       }
     });
   }

@@ -40,6 +40,17 @@ html[data-theme="dark"] {
   --modal-scale: 0.96;
   --modal-scale-close: 0.96;
   --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --tt-in-dur: 150ms;
+  --tt-out-dur: 50ms;
+  --tt-scale: 0.98;
+  --tt-delay: 80ms;
+  --tt-in-ease: ease-out;
+  --tt-out-ease: ease-out;
+  --tt-move-dur: 160ms;
+  --tt-move-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tt-bg: #181512;
+  --tt-fg: #f5efe6;
 }
 
 * {
@@ -2705,4 +2716,85 @@ html.card-tilt-disabled .mesa-token:not(.mesa-token-compact):not(.mesa-token-dra
   .sk-core-medallion, .sk-core-effect { position: static; transform: none; }
   .sk-core-effect { width: 100%; max-width: 360px; max-height: none; }
   .sk-connectors { display: none; }
+}
+
+/* ==========================================================================
+   Tooltips Animados Deslizantes nos Grupos de Botões (Transitions.dev — v1.17.6)
+   ========================================================================== */
+.char-card-header {
+  position: relative;
+  z-index: 5;
+}
+
+.t-tt-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-tt {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 90;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  overflow: hidden;
+  translate: var(--tt-x, 0px) 0;
+  scale: var(--tt-scale);
+  transform-origin: 50% 100%;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: var(--tt-bg);
+  color: var(--tt-fg);
+  border: 1px solid rgba(200, 170, 110, 0.35);
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity   var(--tt-out-dur) var(--tt-out-ease),
+    scale     var(--tt-out-dur) var(--tt-out-ease),
+    translate var(--tt-move-dur) var(--tt-move-ease),
+    width     var(--tt-move-dur) var(--tt-move-ease);
+}
+
+.t-tt[data-show="true"] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity   var(--tt-in-dur) var(--tt-in-ease) var(--tt-delay),
+    scale     var(--tt-in-dur) var(--tt-in-ease) var(--tt-delay),
+    translate var(--tt-move-dur) var(--tt-move-ease),
+    width     var(--tt-move-dur) var(--tt-move-ease);
+}
+
+.t-tt-text {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+body.icon-tooltips-enabled .tt-btn-label {
+  display: none !important;
+}
+
+body.icon-tooltips-enabled .tt-compact-btn {
+  justify-content: center;
+  min-width: 34px;
+}
+
+body:not(.icon-tooltips-enabled) .t-tt {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-tt {
+    transition: none !important;
+  }
 }
