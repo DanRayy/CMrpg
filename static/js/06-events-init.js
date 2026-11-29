@@ -1349,13 +1349,23 @@
           cap.classList.add('hidden');
         }
       }
-      modal.classList.remove('hidden');
+      if (typeof openModal === 'function') {
+        openModal('modal-image-viewer');
+      } else {
+        modal.classList.remove('hidden', 'is-closing');
+        modal.classList.add('is-open');
+      }
     };
 
     const closeImageViewerModal = () => {
       const modal = document.getElementById('modal-image-viewer');
       if (!modal) return;
-      modal.classList.add('hidden');
+      if (typeof closeModal === 'function') {
+        closeModal('modal-image-viewer');
+      } else {
+        modal.classList.remove('is-open', 'is-closing');
+        modal.classList.add('hidden');
+      }
     };
 
     document.getElementById('btn-close-image-viewer')?.addEventListener('click', (e) => {
@@ -3728,19 +3738,22 @@
           });
           return;
         }
-        if (!document.getElementById('modal-image-viewer')?.classList.contains('hidden')) {
+        const imgViewerEl = document.getElementById('modal-image-viewer');
+        if (imgViewerEl && !imgViewerEl.classList.contains('hidden') && !imgViewerEl.classList.contains('is-closing')) {
           closeImageViewerModal();
           return;
         }
-        if (!document.getElementById('modal-confirm')?.classList.contains('hidden')) {
+        const confirmEl = document.getElementById('modal-confirm');
+        if (confirmEl && !confirmEl.classList.contains('hidden') && !confirmEl.classList.contains('is-closing')) {
           closeModal('modal-confirm');
           return;
         }
-        if (!document.getElementById('modal-single-resistance')?.classList.contains('hidden')) {
+        const singleResEl = document.getElementById('modal-single-resistance');
+        if (singleResEl && !singleResEl.classList.contains('hidden') && !singleResEl.classList.contains('is-closing')) {
           closeModal('modal-single-resistance');
           return;
         }
-        document.querySelectorAll('.modal-backdrop').forEach((m) => closeModal(m.id));
+        document.querySelectorAll('.modal-backdrop:not(.hidden):not(.is-closing)').forEach((m) => closeModal(m.id));
       }
 
       const tag = document.activeElement?.tagName;

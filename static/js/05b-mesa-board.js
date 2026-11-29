@@ -1267,7 +1267,7 @@ function initMesaBoardEvents() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
         return;
       }
-      if (!document.querySelector('.modal-backdrop:not(.hidden)')) {
+      if (!document.querySelector('.modal-backdrop:not(.hidden):not(.is-closing)')) {
         e.preventDefault();
         mesaCamera.spacePressed = true;
         viewport.classList.add('mesa-space-pan-ready');

@@ -144,10 +144,10 @@
     const vh = Math.max(0, Math.min(1, clientY / Math.max(1, window.innerHeight)));
 
     // 1. Verifica se há algum modal aberto sob o cursor
-    const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
+    const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden):not(.is-closing)'));
     for (let i = openModals.length - 1; i >= 0; i--) {
       const bd = openModals[i];
-      const panel = bd.querySelector('.modal-panel');
+      const panel = bd.querySelector('.modal-panel, .fantasy-card');
       if (panel) {
         const r = panel.getBoundingClientRect();
         if (r.width > 0 && r.height > 0 && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
@@ -234,7 +234,7 @@
 
     if (cursor.region === 'modal' && cursor.modalId) {
       const bd = document.getElementById(cursor.modalId);
-      const panel = bd && !bd.classList.contains('hidden') ? bd.querySelector('.modal-panel') : null;
+      const panel = bd && !bd.classList.contains('hidden') && !bd.classList.contains('is-closing') ? bd.querySelector('.modal-panel, .fantasy-card') : null;
       if (panel) {
         const r = panel.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {

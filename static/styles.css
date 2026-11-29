@@ -34,6 +34,12 @@ html[data-theme="dark"] {
 
   --bar-track: #090807;
   --shadow-card: 0 14px 34px -8px rgba(0, 0, 0, 0.72);
+
+  --modal-open-dur: 250ms;
+  --modal-close-dur: 150ms;
+  --modal-scale: 0.96;
+  --modal-scale-close: 0.96;
+  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -503,11 +509,31 @@ body {
   box-shadow: none !important;
 }
 
-/* Modais */
+/* Modais — Transição de Abertura e Fechamento (Transitions.dev) */
+.modal-backdrop,
+#modal-image-viewer {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--modal-open-dur) var(--modal-ease);
+  will-change: opacity;
+}
+
 .modal-backdrop {
   background-color: rgba(5, 4, 3, 0.78);
   backdrop-filter: blur(6px);
-  animation: fadeIn 0.15s ease-out;
+}
+
+.modal-backdrop.is-open,
+#modal-image-viewer.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-backdrop.is-closing,
+#modal-image-viewer.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--modal-close-dur) var(--modal-ease);
 }
 
 .modal-panel {
@@ -515,7 +541,51 @@ body {
   border: 1px solid var(--gold-border);
   color: var(--text-primary);
   box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85);
-  animation: scaleUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-backdrop > .modal-panel,
+.modal-backdrop > .fantasy-card,
+#modal-image-cropper > div,
+#modal-image-viewer #image-viewer-stage {
+  transform-origin: center;
+  transform: scale(var(--modal-scale));
+  opacity: 0;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease);
+  will-change: transform, opacity;
+}
+
+.modal-backdrop.is-open > .modal-panel,
+.modal-backdrop.is-open > .fantasy-card,
+#modal-image-cropper.is-open > div,
+#modal-image-viewer.is-open #image-viewer-stage {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.modal-backdrop.is-closing > .modal-panel,
+.modal-backdrop.is-closing > .fantasy-card,
+#modal-image-cropper.is-closing > div,
+#modal-image-viewer.is-closing #image-viewer-stage {
+  transform: scale(var(--modal-scale-close));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  #modal-image-viewer,
+  .modal-backdrop > .modal-panel,
+  .modal-backdrop > .fantasy-card,
+  #modal-image-cropper > div,
+  #modal-image-viewer #image-viewer-stage {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 .app-modal-header {
@@ -2218,7 +2288,7 @@ html.card-tilt-disabled .mesa-token:not(.mesa-token-compact):not(.mesa-token-dra
 }
 
 .image-viewer-backdrop {
-  animation: fadeInImageViewer 0.18s ease-out;
+  /* Transição controlada via #modal-image-viewer (.is-open / .is-closing) */
 }
 
 /* ========================================================================== */

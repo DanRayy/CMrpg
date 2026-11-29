@@ -1936,8 +1936,13 @@
       el.classList.toggle('hidden', !canManageTrees);
     });
     if (!canManageTrees) {
-      document.getElementById('modal-skill-tree-form')?.classList.add('hidden');
-      document.getElementById('modal-skill-node-form')?.classList.add('hidden');
+      if (typeof closeModal === 'function') {
+        closeModal('modal-skill-tree-form');
+        closeModal('modal-skill-node-form');
+      } else {
+        document.getElementById('modal-skill-tree-form')?.classList.add('hidden');
+        document.getElementById('modal-skill-node-form')?.classList.add('hidden');
+      }
       if (state.activeTab === 'skill-trees') {
         state.activeTab = 'characters';
         document.querySelectorAll('[data-nav-tab]').forEach((btn) => {
@@ -2175,7 +2180,13 @@
 
   function openPreferencesModal() {
     syncPreferencesUI();
-    document.getElementById('modal-preferences')?.classList.remove('hidden');
+    if (typeof openModal === 'function') {
+      openModal('modal-preferences');
+    } else {
+      const modalEl = document.getElementById('modal-preferences');
+      modalEl?.classList.remove('hidden', 'is-closing');
+      modalEl?.classList.add('is-open');
+    }
   }
 
   if (typeof window !== 'undefined') {

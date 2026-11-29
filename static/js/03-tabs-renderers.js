@@ -2658,10 +2658,92 @@
   }
 
   // ===========================================================================
-  // Modais e Fluxos Interativos
+  // Modais e Fluxos Interativos (Transições Transitions.dev — Abertura 250ms / Fechamento 150ms)
   // ===========================================================================
+  const modalCloseTimers = new WeakMap();
+  const modalOpenTimers = new WeakMap();
+
+  function isModalReducedMotion() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function parseCssTimeMs(rawValue, fallbackMs) {
+    const raw = String(rawValue || '').trim();
+    if (!raw) return fallbackMs;
+    const num = parseFloat(raw);
+    if (!Number.isFinite(num) || num < 0) return fallbackMs;
+    if (raw.endsWith('ms')) return num;
+    if (raw.endsWith('s')) return num * 1000;
+    return num;
+  }
+
+  function getModalOpenDurationMs() {
+    if (isModalReducedMotion()) return 0;
+    if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return 250;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--modal-open-dur');
+    return parseCssTimeMs(raw, 250);
+  }
+
+  function getModalCloseDurationMs() {
+    if (isModalReducedMotion()) return 0;
+    if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return 150;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--modal-close-dur');
+    return parseCssTimeMs(raw, 150);
+  }
+
+  function isModalElementOpen(el) {
+    return Boolean(el && !el.classList.contains('hidden') && !el.classList.contains('is-closing'));
+  }
+
   function openModal(id) {
-    document.getElementById(id)?.classList.remove('hidden');
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    const pendingClose = modalCloseTimers.get(el);
+    if (pendingClose) {
+      clearTimeout(pendingClose);
+      modalCloseTimers.delete(el);
+    }
+    const pendingOpen = modalOpenTimers.get(el);
+    if (pendingOpen) {
+      clearTimeout(pendingOpen);
+      modalOpenTimers.delete(el);
+    }
+
+    if (!el.classList.contains('hidden') && el.classList.contains('is-open') && !el.classList.contains('is-closing')) {
+      refreshAllRemoteCursorsVisibility();
+      return;
+    }
+
+    el.classList.remove('is-open', 'is-closing');
+    el.classList.remove('hidden');
+
+    if (isModalReducedMotion()) {
+      el.classList.add('is-open');
+    } else {
+      // Garante que o navegador aplique o estado inicial (opacity: 0, scale: 0.96) antes de animar
+      void el.offsetWidth;
+      el.classList.add('is-open');
+
+      if (id === 'modal-skill-tree') {
+        const openMs = getModalOpenDurationMs();
+        if (openMs > 0) {
+          const openTimer = setTimeout(() => {
+            modalOpenTimers.delete(el);
+            if (isModalElementOpen(el)) {
+              if (typeof layoutSkillTreeConnectors === 'function') layoutSkillTreeConnectors();
+              if (typeof positionSkillInspector === 'function') positionSkillInspector();
+            }
+          }, openMs + 16);
+          modalOpenTimers.set(el, openTimer);
+        }
+      }
+    }
+
     refreshAllRemoteCursorsVisibility();
   }
 
@@ -2670,11 +2752,9 @@
       if (typeof flushCurrentTabContent === 'function') flushCurrentTabContent();
       if (typeof executeNotesAutoSave === 'function') executeNotesAutoSave();
     }
-    document.getElementById(id)?.classList.add('hidden');
     if (id === 'modal-resistances') state.activeResistanceCharId = null;
     if (id === 'modal-buffs-nerfs') {
       state.activeBuffsNerfsCharId = null;
-      if (typeof resetBnForm === 'function') resetBnForm();
     }
     if (id === 'modal-char-sheet') state.activeSheetCharId = null;
     if (id === 'modal-char-inventory') state.activeInventoryCharId = null;
@@ -2683,12 +2763,62 @@
       state.skillTreeSelectedNodeId = null;
       state.skillTreeDropdownOpen = false;
     }
+
+    const el = document.getElementById(id);
+    if (!el) {
+      if (id === 'modal-buffs-nerfs' && typeof resetBnForm === 'function') resetBnForm();
+      refreshAllRemoteCursorsVisibility();
+      return;
+    }
+
+    const pendingOpen = modalOpenTimers.get(el);
+    if (pendingOpen) {
+      clearTimeout(pendingOpen);
+      modalOpenTimers.delete(el);
+    }
+
+    if (el.classList.contains('hidden')) {
+      const pendingClose = modalCloseTimers.get(el);
+      if (pendingClose) {
+        clearTimeout(pendingClose);
+        modalCloseTimers.delete(el);
+      }
+      el.classList.remove('is-open', 'is-closing');
+      if (id === 'modal-buffs-nerfs' && typeof resetBnForm === 'function') resetBnForm();
+      refreshAllRemoteCursorsVisibility();
+      return;
+    }
+
+    if (el.classList.contains('is-closing')) {
+      return;
+    }
+
+    const closeMs = getModalCloseDurationMs();
+    if (closeMs <= 0) {
+      el.classList.remove('is-open', 'is-closing');
+      el.classList.add('hidden');
+      if (id === 'modal-buffs-nerfs' && typeof resetBnForm === 'function') resetBnForm();
+      refreshAllRemoteCursorsVisibility();
+      return;
+    }
+
+    el.classList.remove('is-open');
+    el.classList.add('is-closing');
     refreshAllRemoteCursorsVisibility();
+
+    const closeTimer = setTimeout(() => {
+      modalCloseTimers.delete(el);
+      el.classList.remove('is-closing', 'is-open');
+      el.classList.add('hidden');
+      if (id === 'modal-buffs-nerfs' && typeof resetBnForm === 'function') resetBnForm();
+      refreshAllRemoteCursorsVisibility();
+    }, closeMs);
+    modalCloseTimers.set(el, closeTimer);
   }
 
   function refreshOpenModalsIfAny() {
     const resModal = document.getElementById('modal-resistances');
-    if (state.activeResistanceCharId || (resModal && !resModal.classList.contains('hidden'))) {
+    if (state.activeResistanceCharId || isModalElementOpen(resModal)) {
       const resCharId = state.activeResistanceCharId || document.getElementById('single-res-char-id')?.value;
       const char = state.characters.find((c) => c.id === resCharId);
       if (char) {
@@ -2700,7 +2830,7 @@
       }
     }
     const bnModal = document.getElementById('modal-buffs-nerfs');
-    if (state.activeBuffsNerfsCharId || (bnModal && !bnModal.classList.contains('hidden'))) {
+    if (state.activeBuffsNerfsCharId || isModalElementOpen(bnModal)) {
       const bnCharId = state.activeBuffsNerfsCharId || document.getElementById('buffs-nerfs-char-id')?.value;
       const char = state.characters.find((c) => c.id === bnCharId);
       if (char) {
@@ -2711,40 +2841,40 @@
       }
     }
     const sheetModal = document.getElementById('modal-char-sheet');
-    if (state.activeSheetCharId || (sheetModal && !sheetModal.classList.contains('hidden'))) {
+    if (state.activeSheetCharId || isModalElementOpen(sheetModal)) {
       const sheetCharId = state.activeSheetCharId;
       const char = state.characters.find((c) => c.id === sheetCharId);
       if (char) renderCharacterSheetModalContent(char);
       else closeModal('modal-char-sheet');
     }
     const invModal = document.getElementById('modal-char-inventory');
-    if (state.activeInventoryCharId || (invModal && !invModal.classList.contains('hidden'))) {
+    if (state.activeInventoryCharId || isModalElementOpen(invModal)) {
       const invCharId = state.activeInventoryCharId;
       const char = state.characters.find((c) => c.id === invCharId);
       if (char) renderCharacterInventoryModalContent(char);
       else closeModal('modal-char-inventory');
     }
     const skillTreeModal = document.getElementById('modal-skill-tree');
-    if (skillTreeModal && !skillTreeModal.classList.contains('hidden')) {
+    if (isModalElementOpen(skillTreeModal)) {
       if (typeof renderSkillTreeConstellationModal === 'function') {
         renderSkillTreeConstellationModal();
       }
     }
     const skillDetailModal = document.getElementById('modal-skill-detail');
-    if (skillDetailModal && !skillDetailModal.classList.contains('hidden')) {
+    if (isModalElementOpen(skillDetailModal)) {
       if (typeof renderSkillDetailTreeSkillsSection === 'function') {
         renderSkillDetailTreeSkillsSection();
       }
     }
     const charFormModal = document.getElementById('modal-char-form');
-    if (charFormModal && !charFormModal.classList.contains('hidden')) {
+    if (isModalElementOpen(charFormModal)) {
       const charFormId = document.getElementById('char-form-id')?.value;
       if (charFormId && !state.characters.some((c) => c.id === charFormId)) {
         closeModal('modal-char-form');
       }
     }
     const genSkillsModal = document.getElementById('modal-general-skills');
-    if (genSkillsModal && !genSkillsModal.classList.contains('hidden')) {
+    if (isModalElementOpen(genSkillsModal)) {
       const genType = document.getElementById('general-skills-target-type')?.value;
       const genTargetId = document.getElementById('general-skills-target-id')?.value;
       if (genType === 'character' && genTargetId && !state.characters.some((c) => c.id === genTargetId)) {
@@ -2752,7 +2882,7 @@
       }
     }
     const memberModal = document.getElementById('modal-member');
-    if (memberModal && !memberModal.classList.contains('hidden') && state.editingMemberId) {
+    if (isModalElementOpen(memberModal) && state.editingMemberId) {
       const curPresetVal = document.getElementById('member-preset-select')?.value;
       renderMemberPresetDropdown(curPresetVal);
     }
