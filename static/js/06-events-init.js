@@ -49,6 +49,26 @@
       }
     });
 
+    // Controles de Animação 3D dos Cards (Ativar/Desativar + Intensidade TILT_STRENGTH)
+    document.getElementById('pref-card-tilt-toggle')?.addEventListener('change', (e) => {
+      if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.setEnabled === 'function') {
+        CardTiltPrefs.setEnabled(e.target.checked);
+      }
+      if (typeof syncPreferencesUI === 'function') {
+        syncPreferencesUI();
+      }
+    });
+
+    const prefTiltSlider = document.getElementById('pref-card-tilt-strength');
+    const prefTiltVal = document.getElementById('pref-card-tilt-strength-val');
+    prefTiltSlider?.addEventListener('input', (e) => {
+      const num = Math.max(0.1, Math.min(3, Number(e.target.value || 3)));
+      if (prefTiltVal) prefTiltVal.textContent = `${num.toFixed(1)}°`;
+      if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.setStrength === 'function') {
+        CardTiltPrefs.setStrength(num);
+      }
+    });
+
     // Slider de Volume Master
     const prefMasterSlider = document.getElementById('pref-volume-master');
     const prefMasterVal = document.getElementById('pref-volume-master-val');
@@ -84,10 +104,13 @@
       if (AudioManager && typeof AudioManager.resetDefaults === 'function') {
         AudioManager.resetDefaults();
       }
+      if (typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.resetDefaults === 'function') {
+        CardTiltPrefs.resetDefaults();
+      }
       if (typeof syncPreferencesUI === 'function') {
         syncPreferencesUI();
       }
-      showToast('🔊 Volume padrão restaurado (Master: 25%, Canais: 100%).', 'info');
+      showToast('Preferências restauradas ao padrão (Inclinação 3D: 3.0°, Volume Master: 25%).', 'info');
     });
 
     // Toggle de Descrições Longas de Itens
@@ -3746,10 +3769,14 @@
     ].filter(Boolean);
     if (containers.length === 0) return;
 
-    const TILT_STRENGTH = 1; // graus máximos em X e Y
     const STIFFNESS = 190;
     const DAMPING = 17;
     const FIXED_DT = 1 / 120;
+
+    const getTiltPrefs = () =>
+      typeof CardTiltPrefs !== 'undefined' && typeof CardTiltPrefs.getPreferences === 'function'
+        ? CardTiltPrefs.getPreferences()
+        : { enabled: true, strength: 3 };
 
     const reducedMotionQuery =
       typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -3768,6 +3795,7 @@
       if (
         !card ||
         !card.isConnected ||
+        !getTiltPrefs().enabled ||
         isReducedMotion() ||
         card.classList.contains('dragging-source') ||
         card.classList.contains('card-compact-mode')
@@ -3891,7 +3919,8 @@
       rootEl.addEventListener(
         'pointermove',
         (e) => {
-          if (isReducedMotion() || e.pointerType === 'touch') return;
+          const prefs = getTiltPrefs();
+          if (!prefs.enabled || isReducedMotion() || e.pointerType === 'touch') return;
           const card = e.target.closest?.('.char-card');
           if (!card || !rootEl.contains(card) || isCardSuspended(card)) {
             for (const [otherCard, otherSt] of activeCards.entries()) {
@@ -3911,14 +3940,16 @@
               otherSt.targetY = 0;
             }
           }
+          // getBoundingClientRect() já reflete o zoom atual do #mesa-world na tela (sem divisão dupla por zoom)
           const rect = card.getBoundingClientRect();
           if (rect.width <= 0 || rect.height <= 0) return;
           const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
           const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+          const tiltStrength = Math.max(0.1, Math.min(3, Number(prefs.strength || 3)));
           const st = ensureCardState(card);
           st.hovered = true;
-          st.targetX = -ny * TILT_STRENGTH;
-          st.targetY = nx * TILT_STRENGTH;
+          st.targetX = -ny * tiltStrength;
+          st.targetY = nx * tiltStrength;
           wakeLoop();
         },
         { passive: true }

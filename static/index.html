@@ -28,7 +28,7 @@
   <!-- Iconify Web Component (game-icons) -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <!-- Estilos Customizados -->
-  <link rel="stylesheet" href="styles.css?v=1.17.2" />
+  <link rel="stylesheet" href="styles.css?v=1.17.4" />
 </head>
 <body class="min-h-screen flex select-none">
 
@@ -3162,7 +3162,7 @@
             <h3 class="font-serif-fantasy text-base font-black tracking-wider gold-title uppercase">
               PREFERÊNCIAS &amp; ÁUDIO
             </h3>
-            <p class="text-[11px] text-stone-400">Notificações e controles de volume de efeitos sonoros</p>
+            <p class="text-[11px] text-stone-400">Notificações, inclinação 3D dos cards e controles de volume</p>
           </div>
         </div>
         <button type="button" data-close-modal="modal-preferences" class="w-8 h-8 rounded-lg flex items-center justify-center app-icon-btn hover:text-white">✕</button>
@@ -3183,6 +3183,39 @@
               <input type="checkbox" id="pref-notifications-toggle" checked />
               <span class="fantasy-toggle-slider"></span>
             </label>
+          </div>
+        </div>
+
+        <!-- SEÇÃO 2: ANIMAÇÃO 3D DOS CARDS -->
+        <div class="p-3.5 rounded-xl border border-amber-500/20 bg-stone-900/60 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg text-amber-400 flex items-center"><iconify-icon icon="lucide:layers"></iconify-icon></span>
+              <div>
+                <span class="font-bold text-sm text-stone-100 font-serif-fantasy block">Inclinação 3D nos Cards</span>
+                <p class="text-[11px] text-stone-400 leading-snug">Reação suave em perspectiva ao mover o cursor sobre fichas nas abas Fichas e Mesa.</p>
+              </div>
+            </div>
+            <label class="fantasy-toggle shrink-0" title="Ativar ou desativar inclinação 3D nos cards">
+              <input type="checkbox" id="pref-card-tilt-toggle" checked />
+              <span class="fantasy-toggle-slider"></span>
+            </label>
+          </div>
+
+          <div id="pref-card-tilt-strength-wrap" class="pt-2.5 border-t app-divider-border space-y-1.5 transition">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-stone-300 text-xs">Intensidade da Inclinação (TILT_STRENGTH)</span>
+              <span id="pref-card-tilt-strength-val" class="font-mono font-bold text-amber-300 text-xs">3.0°</span>
+            </div>
+            <input
+              type="range"
+              id="pref-card-tilt-strength"
+              min="0.1"
+              max="3"
+              step="0.1"
+              value="3"
+              class="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-stone-800 accent-amber-500"
+            />
           </div>
         </div>
 
@@ -3340,7 +3373,7 @@
           type="button"
           id="btn-pref-reset-defaults"
           class="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-400 hover:text-amber-300 border border-stone-700/60 hover:border-amber-500/40 bg-stone-800/40 transition flex items-center gap-1.5"
-          title="Redefinir volume Master para 25% e canais para 100%"
+          title="Restaurar Inclinação 3D (Ativa em 3.0°) e Volume Master (25%)"
         >
           <iconify-icon icon="game-icons:anticlockwise-rotation"></iconify-icon>
           <span>Restaurar Padrão (25%)</span>
@@ -4788,12 +4821,12 @@
   </div>
 
     <!-- Módulos Sequenciais da Aplicação -->
-    <script src="js/01-core-state.js?v=1.17.2"></script>
-    <script src="js/02-websocket-combat.js?v=1.17.2"></script>
-    <script src="js/03-tabs-renderers.js?v=1.17.2"></script>
-    <script src="js/04-modals-character-buffs.js?v=1.17.2"></script>
-    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.2"></script>
-    <script src="js/05b-mesa-board.js?v=1.17.2"></script>
-    <script src="js/06-events-init.js?v=1.17.2"></script>
+    <script src="js/01-core-state.js?v=1.17.4"></script>
+    <script src="js/02-websocket-combat.js?v=1.17.4"></script>
+    <script src="js/03-tabs-renderers.js?v=1.17.4"></script>
+    <script src="js/04-modals-character-buffs.js?v=1.17.4"></script>
+    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.4"></script>
+    <script src="js/05b-mesa-board.js?v=1.17.4"></script>
+    <script src="js/06-events-init.js?v=1.17.4"></script>
 </body>
 </html>

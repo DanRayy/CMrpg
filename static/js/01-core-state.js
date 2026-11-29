@@ -2049,11 +2049,112 @@
     } catch (_) {}
   }
 
+  const CardTiltPrefs = (() => {
+    const STORAGE_KEY_CARD_TILT_PREFS = 'cmrpg_card_tilt_preferences_v1';
+    const DEFAULT_TILT_PREFS = {
+      enabled: true,
+      strength: 3,
+    };
+
+    let tiltPrefs = { ...DEFAULT_TILT_PREFS };
+
+    function clampStrength(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return DEFAULT_TILT_PREFS.strength;
+      return Math.max(0.1, Math.min(3, Number(n.toFixed(1))));
+    }
+
+    function applyDomClass() {
+      if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.classList.toggle('card-tilt-disabled', !tiltPrefs.enabled);
+      }
+    }
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CARD_TILT_PREFS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            if (typeof parsed.enabled === 'boolean') {
+              tiltPrefs.enabled = parsed.enabled;
+            }
+            if (parsed.strength !== undefined) {
+              tiltPrefs.strength = clampStrength(parsed.strength);
+            }
+          }
+        }
+      } catch (_) {}
+      applyDomClass();
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(STORAGE_KEY_CARD_TILT_PREFS, JSON.stringify(tiltPrefs));
+      } catch (_) {}
+    }
+
+    load();
+
+    function getPreferences() {
+      return { ...tiltPrefs };
+    }
+
+    function setEnabled(enabled) {
+      tiltPrefs.enabled = Boolean(enabled);
+      applyDomClass();
+      save();
+      if (!tiltPrefs.enabled && typeof window !== 'undefined' && typeof window.suspendAllReflectiveCardsTilt === 'function') {
+        window.suspendAllReflectiveCardsTilt();
+      }
+    }
+
+    function setStrength(strength) {
+      tiltPrefs.strength = clampStrength(strength);
+      save();
+    }
+
+    function resetDefaults() {
+      tiltPrefs = { ...DEFAULT_TILT_PREFS };
+      applyDomClass();
+      save();
+      return { ...tiltPrefs };
+    }
+
+    return {
+      getPreferences,
+      setEnabled,
+      setStrength,
+      resetDefaults,
+    };
+  })();
+
+  if (typeof window !== 'undefined') {
+    window.CardTiltPrefs = CardTiltPrefs;
+  }
+
   function syncPreferencesUI() {
     const toggleInput = document.getElementById('pref-notifications-toggle');
     if (toggleInput) {
       toggleInput.checked = Boolean(notificationsEnabled);
     }
+
+    const tiltPrefs = CardTiltPrefs.getPreferences();
+    const tiltToggle = document.getElementById('pref-card-tilt-toggle');
+    const tiltSlider = document.getElementById('pref-card-tilt-strength');
+    const tiltValEl = document.getElementById('pref-card-tilt-strength-val');
+    const tiltWrap = document.getElementById('pref-card-tilt-strength-wrap');
+    if (tiltToggle) tiltToggle.checked = Boolean(tiltPrefs.enabled);
+    if (tiltSlider) {
+      tiltSlider.value = String(tiltPrefs.strength);
+      tiltSlider.disabled = !tiltPrefs.enabled;
+    }
+    if (tiltValEl) tiltValEl.textContent = `${Number(tiltPrefs.strength).toFixed(1)}°`;
+    if (tiltWrap) {
+      tiltWrap.classList.toggle('opacity-50', !tiltPrefs.enabled);
+      tiltWrap.classList.toggle('pointer-events-none', !tiltPrefs.enabled);
+    }
+
     const prefs = AudioManager && typeof AudioManager.getPreferences === 'function'
       ? AudioManager.getPreferences()
       : { master: 25, buy: 100, equip: 100, move: 100, hover: 100 };
