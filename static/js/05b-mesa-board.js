@@ -306,6 +306,7 @@ const mesaCamera = {
   panStartCamY: 0,
   spacePressed: false,
   saveViewTimer: null,
+  lastZoomAt: 0,
 };
 
 const mesaDrag = {
@@ -715,7 +716,26 @@ function zoomMesaAtScreenPoint(newZoomRaw, clientX, clientY) {
 
   const nextX = localX - worldX * newZoom;
   const nextY = localY - worldY * newZoom;
+  mesaCamera.lastZoomAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (typeof window !== 'undefined' && typeof window.suspendAllReflectiveCardsTilt === 'function') {
+    window.suspendAllReflectiveCardsTilt();
+  }
   setMesaCamera(nextX, nextY, newZoom);
+}
+
+function isMesaTiltSuspendedForCard(cardEl) {
+  if (mesaCamera.isPanning || mesaCamera.spacePressed || Boolean(mesaDrag.charId)) {
+    return true;
+  }
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (mesaCamera.lastZoomAt && now - mesaCamera.lastZoomAt < 180) {
+    return true;
+  }
+  if (!cardEl) return false;
+  if (cardEl.closest('.mesa-token-compact, .mesa-token-dragging, .mesa-token-remote-dragging')) {
+    return true;
+  }
+  return false;
 }
 
 // ===========================================================================

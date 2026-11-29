@@ -3737,15 +3737,18 @@
   }
 
   // ===========================================================================
-  // Motor de Física de Mola 3D para Cards de Ficha (ReflectiveCard Vanilla JS)
+  // Motor de Física de Mola 3D para Cards de Ficha e Mesa (Sem Glare)
   // ===========================================================================
   function initReflectiveCardsTilt() {
-    const grid = document.getElementById('characters-grid');
-    if (!grid) return;
+    const containers = [
+      document.getElementById('characters-grid'),
+      document.getElementById('mesa-viewport'),
+    ].filter(Boolean);
+    if (containers.length === 0) return;
 
-    const TILT_STRENGTH = 3; // graus máximos em X e Y
-    const STIFFNESS = 120;
-    const DAMPING = 16;
+    const TILT_STRENGTH = 1; // graus máximos em X e Y
+    const STIFFNESS = 190;
+    const DAMPING = 17;
     const FIXED_DT = 1 / 120;
 
     const reducedMotionQuery =
@@ -3759,10 +3762,36 @@
     const resetCardCssVars = (card) => {
       card.style.setProperty('--rc-rotate-x', '0deg');
       card.style.setProperty('--rc-rotate-y', '0deg');
-      card.style.setProperty('--rc-grad-x', '50%');
-      card.style.setProperty('--rc-grad-y', '18%');
-      card.style.setProperty('--rc-sheen-alpha', '0.04');
     };
+
+    const isCardSuspended = (card) => {
+      if (
+        !card ||
+        !card.isConnected ||
+        isReducedMotion() ||
+        card.classList.contains('dragging-source') ||
+        card.classList.contains('card-compact-mode')
+      ) {
+        return true;
+      }
+      if (card.closest('#mesa-viewport') && typeof isMesaTiltSuspendedForCard === 'function') {
+        if (isMesaTiltSuspendedForCard(card)) return true;
+      }
+      return false;
+    };
+
+    const suspendAll = () => {
+      for (const card of activeCards.keys()) {
+        resetCardCssVars(card);
+      }
+      activeCards.clear();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      lastTime = 0;
+    };
+    window.suspendAllReflectiveCardsTilt = suspendAll;
 
     const ensureCardState = (card) => {
       let st = activeCards.get(card);
@@ -3788,12 +3817,7 @@
       const dt = Math.min(0.05, Math.max(0, rawDt));
 
       for (const [card, st] of activeCards.entries()) {
-        if (
-          !card.isConnected ||
-          isReducedMotion() ||
-          card.classList.contains('dragging-source') ||
-          card.classList.contains('card-compact-mode')
-        ) {
+        if (isCardSuspended(card)) {
           resetCardCssVars(card);
           activeCards.delete(card);
           continue;
@@ -3814,10 +3838,10 @@
 
         const settled =
           !st.hovered &&
-          Math.abs(st.curX) < 0.008 &&
-          Math.abs(st.curY) < 0.008 &&
-          Math.abs(st.velX) < 0.01 &&
-          Math.abs(st.velY) < 0.01;
+          Math.abs(st.curX) < 0.005 &&
+          Math.abs(st.curY) < 0.005 &&
+          Math.abs(st.velX) < 0.008 &&
+          Math.abs(st.velY) < 0.008;
 
         if (settled) {
           resetCardCssVars(card);
@@ -3825,16 +3849,8 @@
           continue;
         }
 
-        const gradX = 50 + (st.curY / TILT_STRENGTH) * 36;
-        const gradY = 50 - (st.curX / TILT_STRENGTH) * 36;
-        const tiltMag = Math.min(1, Math.hypot(st.curX, st.curY) / TILT_STRENGTH);
-        const sheenAlpha = 0.04 + tiltMag * 0.03;
-
         card.style.setProperty('--rc-rotate-x', `${st.curX.toFixed(3)}deg`);
         card.style.setProperty('--rc-rotate-y', `${st.curY.toFixed(3)}deg`);
-        card.style.setProperty('--rc-grad-x', `${gradX.toFixed(1)}%`);
-        card.style.setProperty('--rc-grad-y', `${gradY.toFixed(1)}%`);
-        card.style.setProperty('--rc-sheen-alpha', sheenAlpha.toFixed(3));
       }
 
       if (activeCards.size > 0) {
@@ -3852,40 +3868,6 @@
       }
     };
 
-    grid.addEventListener(
-      'pointermove',
-      (e) => {
-        if (isReducedMotion() || e.pointerType === 'touch') return;
-        const card = e.target.closest('.char-card');
-        if (
-          !card ||
-          !grid.contains(card) ||
-          card.classList.contains('card-compact-mode') ||
-          card.classList.contains('dragging-source')
-        ) {
-          return;
-        }
-        // Se mudou de um card para outro diretamente, libera o anterior suavemente
-        for (const [otherCard, otherSt] of activeCards.entries()) {
-          if (otherCard !== card && otherSt.hovered) {
-            otherSt.hovered = false;
-            otherSt.targetX = 0;
-            otherSt.targetY = 0;
-          }
-        }
-        const rect = card.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
-        const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
-        const st = ensureCardState(card);
-        st.hovered = true;
-        st.targetX = -ny * TILT_STRENGTH;
-        st.targetY = nx * TILT_STRENGTH;
-        wakeLoop();
-      },
-      { passive: true }
-    );
-
     const releaseCard = (card) => {
       const st = activeCards.get(card);
       if (!st) return;
@@ -3895,27 +3877,75 @@
       wakeLoop();
     };
 
-    grid.addEventListener(
-      'pointerout',
-      (e) => {
-        const card = e.target.closest?.('.char-card');
-        if (!card || !grid.contains(card)) return;
-        const rel = e.relatedTarget;
-        if (rel && card.contains(rel)) return;
-        releaseCard(card);
-      },
-      { passive: true }
-    );
+    containers.forEach((rootEl) => {
+      rootEl.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (rootEl.id === 'mesa-viewport' && !e.target.closest('button, input, textarea, select, a, label, [data-action]')) {
+            suspendAll();
+          }
+        },
+        { passive: true }
+      );
 
-    grid.addEventListener(
-      'mouseleave',
-      () => {
-        for (const card of activeCards.keys()) {
+      rootEl.addEventListener(
+        'pointermove',
+        (e) => {
+          if (isReducedMotion() || e.pointerType === 'touch') return;
+          const card = e.target.closest?.('.char-card');
+          if (!card || !rootEl.contains(card) || isCardSuspended(card)) {
+            for (const [otherCard, otherSt] of activeCards.entries()) {
+              if (otherSt.hovered) {
+                otherSt.hovered = false;
+                otherSt.targetX = 0;
+                otherSt.targetY = 0;
+              }
+            }
+            wakeLoop();
+            return;
+          }
+          for (const [otherCard, otherSt] of activeCards.entries()) {
+            if (otherCard !== card && otherSt.hovered) {
+              otherSt.hovered = false;
+              otherSt.targetX = 0;
+              otherSt.targetY = 0;
+            }
+          }
+          const rect = card.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+          const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+          const st = ensureCardState(card);
+          st.hovered = true;
+          st.targetX = -ny * TILT_STRENGTH;
+          st.targetY = nx * TILT_STRENGTH;
+          wakeLoop();
+        },
+        { passive: true }
+      );
+
+      rootEl.addEventListener(
+        'pointerout',
+        (e) => {
+          const card = e.target.closest?.('.char-card');
+          if (!card || !rootEl.contains(card)) return;
+          const rel = e.relatedTarget;
+          if (rel && card.contains(rel)) return;
           releaseCard(card);
-        }
-      },
-      { passive: true }
-    );
+        },
+        { passive: true }
+      );
+
+      rootEl.addEventListener(
+        'mouseleave',
+        () => {
+          for (const card of activeCards.keys()) {
+            releaseCard(card);
+          }
+        },
+        { passive: true }
+      );
+    });
   }
 
   // ===========================================================================
