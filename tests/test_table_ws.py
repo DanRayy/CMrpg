@@ -401,10 +401,10 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
         assert sync["table"]["sizes"]["char_default_1"] == {"w": 72, "h": 96}
         assert sync["table"]["sizes"]["char_default_2"] == {"w": 420, "h": 468}
 
-        # Static asset query string must be v1.17.0
+        # Static asset query string must be v1.17.1
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.17.0" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.17.0" in resp.text
+        assert "js/01-core-state.js?v=1.17.1" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.17.1" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.17.0' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.17.0' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.17.0' in resp_html.text
+    assert 'styles.css?v=1.17.1' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.17.1' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.17.1' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -1495,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.17.0"
+    assert main.app.version == "1.17.1"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1546,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.17.0"
+    assert main.app.version == "1.17.1"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1583,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.17.0"
+    assert main.app.version == "1.17.1"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1601,7 +1601,7 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.17.0"
+    assert main.app.version == "1.17.1"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
@@ -1621,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.17.0"
+    assert main.app.version == "1.17.1"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1803,6 +1803,33 @@ def test_v1_17_0_legacy_class_migration_and_subclass_ws_flow(tmp_path: Path) -> 
         assert c1_synced["maxHp"] == 100  # Sentinela Slot 1 (+30) was replaced!
         assert c1_synced["maxArmor"] == 30  # 10 base + 20 Sentinela Slot 2 kept!
         assert c1_synced["attack"] == 17  # 5 base + 12 Berserker Slot 1 applied!
+
+
+def test_v1_17_1_reflective_cards_3d_spring_tilt_and_bevel(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client = TestClient(main.app, client=("127.0.0.1", 53051))
+
+    assert main.app.version == "1.17.1"
+
+    resp_css = client.get("/styles.css")
+    assert resp_css.status_code == 200
+    css = resp_css.text
+    assert "perspective: 900px;" in css
+    assert "rotateX(var(--rc-rotate-x, 0deg)) rotateY(var(--rc-rotate-y, 0deg))" in css
+    assert ".char-card-reflective-layer" in css
+    assert "backdrop-filter: none;" in css
+    assert "prefers-reduced-motion: reduce" in css
+
+    resp_js3 = client.get("/js/03-tabs-renderers.js")
+    assert 'class="char-card-reflective-layer"' in resp_js3.text
+
+    resp_js6 = client.get("/js/06-events-init.js")
+    js6 = resp_js6.text
+    assert "function initReflectiveCardsTilt()" in js6
+    assert "const TILT_STRENGTH = 3;" in js6
+    assert "const STIFFNESS = 120;" in js6
+    assert "const DAMPING = 16;" in js6
+    assert "const FIXED_DT = 1 / 120;" in js6
 
 
 

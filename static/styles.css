@@ -1908,6 +1908,57 @@ iconify-icon {
   transform: scale(0.97);
 }
 
+/* ==========================================================================
+   ReflectiveCard 3D Spring Tilt & Chanfro Metálico Fosco (#c8aa6e, Sem Blur)
+   ========================================================================== */
+#characters-grid {
+  perspective: 900px;
+}
+
+#characters-grid .char-card:not(.card-compact-mode):not(.dragging-source) {
+  background-color: #171410;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: perspective(900px) rotateX(var(--rc-rotate-x, 0deg)) rotateY(var(--rc-rotate-y, 0deg));
+  will-change: transform;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.char-card-reflective-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: radial-gradient(
+    circle at var(--rc-grad-x, 50%) var(--rc-grad-y, 18%),
+    rgba(200, 170, 110, var(--rc-sheen-alpha, 0.04)) 0%,
+    rgba(200, 170, 110, 0.015) 42%,
+    rgba(23, 20, 16, 0) 75%
+  );
+}
+
+.char-card-reflective-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(200, 170, 110, 0.24),
+    inset 0 1px 0 rgba(240, 198, 116, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #characters-grid .char-card:not(.card-compact-mode):not(.dragging-source) {
+    transform: none !important;
+    will-change: auto;
+  }
+}
+
 .char-card-avatar-img {
   width: 100%;
   height: 100%;

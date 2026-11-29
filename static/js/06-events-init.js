@@ -3737,12 +3737,195 @@
   }
 
   // ===========================================================================
+  // Motor de Física de Mola 3D para Cards de Ficha (ReflectiveCard Vanilla JS)
+  // ===========================================================================
+  function initReflectiveCardsTilt() {
+    const grid = document.getElementById('characters-grid');
+    if (!grid) return;
+
+    const TILT_STRENGTH = 3; // graus máximos em X e Y
+    const STIFFNESS = 120;
+    const DAMPING = 16;
+    const FIXED_DT = 1 / 120;
+
+    const reducedMotionQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const isReducedMotion = () => Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+
+    const activeCards = new Map();
+    let rafId = null;
+    let lastTime = 0;
+
+    const resetCardCssVars = (card) => {
+      card.style.setProperty('--rc-rotate-x', '0deg');
+      card.style.setProperty('--rc-rotate-y', '0deg');
+      card.style.setProperty('--rc-grad-x', '50%');
+      card.style.setProperty('--rc-grad-y', '18%');
+      card.style.setProperty('--rc-sheen-alpha', '0.04');
+    };
+
+    const ensureCardState = (card) => {
+      let st = activeCards.get(card);
+      if (!st) {
+        st = {
+          curX: 0,
+          curY: 0,
+          velX: 0,
+          velY: 0,
+          targetX: 0,
+          targetY: 0,
+          hovered: false,
+          acc: 0,
+        };
+        activeCards.set(card, st);
+      }
+      return st;
+    };
+
+    const stepPhysics = (now) => {
+      const rawDt = lastTime > 0 ? (now - lastTime) / 1000 : FIXED_DT;
+      lastTime = now;
+      const dt = Math.min(0.05, Math.max(0, rawDt));
+
+      for (const [card, st] of activeCards.entries()) {
+        if (
+          !card.isConnected ||
+          isReducedMotion() ||
+          card.classList.contains('dragging-source') ||
+          card.classList.contains('card-compact-mode')
+        ) {
+          resetCardCssVars(card);
+          activeCards.delete(card);
+          continue;
+        }
+
+        st.acc += dt;
+        let subSteps = 0;
+        while (st.acc >= FIXED_DT && subSteps < 8) {
+          const ax = (st.targetX - st.curX) * STIFFNESS - st.velX * DAMPING;
+          const ay = (st.targetY - st.curY) * STIFFNESS - st.velY * DAMPING;
+          st.velX += ax * FIXED_DT;
+          st.curX += st.velX * FIXED_DT;
+          st.velY += ay * FIXED_DT;
+          st.curY += st.velY * FIXED_DT;
+          st.acc -= FIXED_DT;
+          subSteps++;
+        }
+
+        const settled =
+          !st.hovered &&
+          Math.abs(st.curX) < 0.008 &&
+          Math.abs(st.curY) < 0.008 &&
+          Math.abs(st.velX) < 0.01 &&
+          Math.abs(st.velY) < 0.01;
+
+        if (settled) {
+          resetCardCssVars(card);
+          activeCards.delete(card);
+          continue;
+        }
+
+        const gradX = 50 + (st.curY / TILT_STRENGTH) * 36;
+        const gradY = 50 - (st.curX / TILT_STRENGTH) * 36;
+        const tiltMag = Math.min(1, Math.hypot(st.curX, st.curY) / TILT_STRENGTH);
+        const sheenAlpha = 0.04 + tiltMag * 0.03;
+
+        card.style.setProperty('--rc-rotate-x', `${st.curX.toFixed(3)}deg`);
+        card.style.setProperty('--rc-rotate-y', `${st.curY.toFixed(3)}deg`);
+        card.style.setProperty('--rc-grad-x', `${gradX.toFixed(1)}%`);
+        card.style.setProperty('--rc-grad-y', `${gradY.toFixed(1)}%`);
+        card.style.setProperty('--rc-sheen-alpha', sheenAlpha.toFixed(3));
+      }
+
+      if (activeCards.size > 0) {
+        rafId = requestAnimationFrame(stepPhysics);
+      } else {
+        rafId = null;
+        lastTime = 0;
+      }
+    };
+
+    const wakeLoop = () => {
+      if (rafId === null && activeCards.size > 0) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(stepPhysics);
+      }
+    };
+
+    grid.addEventListener(
+      'pointermove',
+      (e) => {
+        if (isReducedMotion() || e.pointerType === 'touch') return;
+        const card = e.target.closest('.char-card');
+        if (
+          !card ||
+          !grid.contains(card) ||
+          card.classList.contains('card-compact-mode') ||
+          card.classList.contains('dragging-source')
+        ) {
+          return;
+        }
+        // Se mudou de um card para outro diretamente, libera o anterior suavemente
+        for (const [otherCard, otherSt] of activeCards.entries()) {
+          if (otherCard !== card && otherSt.hovered) {
+            otherSt.hovered = false;
+            otherSt.targetX = 0;
+            otherSt.targetY = 0;
+          }
+        }
+        const rect = card.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+        const st = ensureCardState(card);
+        st.hovered = true;
+        st.targetX = -ny * TILT_STRENGTH;
+        st.targetY = nx * TILT_STRENGTH;
+        wakeLoop();
+      },
+      { passive: true }
+    );
+
+    const releaseCard = (card) => {
+      const st = activeCards.get(card);
+      if (!st) return;
+      st.hovered = false;
+      st.targetX = 0;
+      st.targetY = 0;
+      wakeLoop();
+    };
+
+    grid.addEventListener(
+      'pointerout',
+      (e) => {
+        const card = e.target.closest?.('.char-card');
+        if (!card || !grid.contains(card)) return;
+        const rel = e.relatedTarget;
+        if (rel && card.contains(rel)) return;
+        releaseCard(card);
+      },
+      { passive: true }
+    );
+
+    grid.addEventListener(
+      'mouseleave',
+      () => {
+        for (const card of activeCards.keys()) {
+          releaseCard(card);
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  // ===========================================================================
   // Inicialização
   // ===========================================================================
   function init() {
     initNotifications();
     loadInitialLocalFallback();
     bindEvents();
+    initReflectiveCardsTilt();
     initMultiplayerCursorsTracking();
     renderAll();
     updateHistoryButtonsUI();

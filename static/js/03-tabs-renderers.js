@@ -698,6 +698,9 @@
           data-char-id="${escapeHtml(char.id)}"
           data-buffs-sig="${escapeHtml(buffsNerfsSig)}"
         >
+          <!-- Camada Interna de Chanfro Metálico Fosco & Reflexo Sutil -->
+          <div class="char-card-reflective-layer" aria-hidden="true"></div>
+
           <!-- Avatar Circular no Topo Central & Badge de Nível -->
           <div
             class="char-card-top-avatar-wrap ${isEnemy ? 'enemy-avatar-ring' : ''} ${entityFullImage ? 'image-viewer-trigger' : ''}"
