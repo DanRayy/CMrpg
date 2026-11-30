@@ -2609,7 +2609,7 @@
       hasValidSlotSwap,
       keptBaseSlotIndex: hasValidSlotSwap ? 1 - repIdx : null,
       replacedBaseSlotIndex: hasValidSlotSwap ? repIdx : null,
-      selectedSubclassSlotIndex: subIdx,
+      selectedSubclassSlotIndex: hasValidSlotSwap ? subIdx : null,
       inheritedNode,
     };
   }

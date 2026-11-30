@@ -1404,18 +1404,23 @@ def normalize_character(
         if char["subclassId"]:
             sub_cls_obj = next((c for c in cls_list_norm if c.get("id") == char["subclassId"]), None)
             if isinstance(raw_cfg, dict):
-                try:
-                    base_rep = int(raw_cfg.get("baseReplacedSlotIndex", 0))
-                except (ValueError, TypeError):
-                    base_rep = 0
-                if base_rep not in (0, 1):
-                    base_rep = 0
-                try:
-                    sub_sel = int(raw_cfg.get("subclassSelectedSlotIndex", 0))
-                except (ValueError, TypeError):
-                    sub_sel = 0
-                if sub_sel not in (0, 1):
-                    sub_sel = 0
+                def _parse_opt_slot(val: Any) -> Optional[int]:
+                    if val is None or isinstance(val, bool):
+                        return None
+                    s_val = str(val).strip().upper()
+                    if s_val in ("", "NONE", "NULL"):
+                        return None
+                    try:
+                        iv = int(val)
+                    except (ValueError, TypeError):
+                        return None
+                    return iv if iv in (0, 1) else None
+
+                base_rep = _parse_opt_slot(raw_cfg.get("baseReplacedSlotIndex"))
+                sub_sel = _parse_opt_slot(raw_cfg.get("subclassSelectedSlotIndex"))
+                if base_rep is None or sub_sel is None:
+                    base_rep = None
+                    sub_sel = None
 
                 inh_nid = str(raw_cfg.get("inheritedNodeId") or "").strip() or None
                 if inh_nid and sub_cls_obj:
@@ -1443,8 +1448,8 @@ def normalize_character(
             else:
                 char["subclassConfig"] = {
                     "subclassId": char["subclassId"],
-                    "baseReplacedSlotIndex": 0,
-                    "subclassSelectedSlotIndex": 0,
+                    "baseReplacedSlotIndex": None,
+                    "subclassSelectedSlotIndex": None,
                     "inheritedNodeId": None,
                 }
         else:
@@ -2496,7 +2501,7 @@ async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="CMrpg Server",
     description="Sistema de Gestão de RPG Local via Radmin VPN.",
-    version="1.17.6",
+    version="1.17.7",
     lifespan=lifespan,
 )
 

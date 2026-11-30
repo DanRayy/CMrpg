@@ -480,6 +480,7 @@ def compute_character_derived_stats(
         elif (
             active_sub_cls is not None
             and active_sub_cfg is not None
+            and active_sub_cfg.get("baseReplacedSlotIndex") in (0, 1)
             and active_sub_cfg.get("subclassSelectedSlotIndex") in (0, 1)
         ):
             sub_slots = extract_class_effect_slots(active_sub_cls)

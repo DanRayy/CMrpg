@@ -28,7 +28,7 @@
   <!-- Iconify Web Component (game-icons) -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <!-- Estilos Customizados -->
-  <link rel="stylesheet" href="styles.css?v=1.17.6" />
+  <link rel="stylesheet" href="styles.css?v=1.17.7" />
 </head>
 <body class="min-h-screen flex select-none icon-tooltips-enabled">
 
@@ -3068,7 +3068,7 @@
               Configuração de Subclasse (Nível 15+)
             </h3>
             <p id="subclass-cfg-subtitle" class="text-[11px] app-muted">
-              Substitua 1 efeito da sua Classe Base por 1 efeito da Subclasse e herde 1 habilidade exclusiva.
+              Mantenha os 2 efeitos da sua Classe Base ou substitua 1 deles por 1 efeito da Subclasse, e herde 1 habilidade exclusiva.
             </p>
           </div>
         </div>
@@ -3096,21 +3096,21 @@
         </div>
 
         <div id="subclass-cfg-steps-wrap" class="space-y-4">
-          <!-- Etapa A: Substituição de Efeito de Classe (1 por 1) -->
+          <!-- Etapa A: Substituição Opcional de Efeito de Classe -->
           <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/25 space-y-3">
             <div class="flex items-center justify-between gap-2 border-b app-divider-border pb-2">
               <span class="font-serif-fantasy text-xs font-extrabold uppercase gold-title flex items-center gap-1.5">
                 <iconify-icon icon="game-icons:cycle"></iconify-icon>
-                <span>Etapa A — Substituição de Efeito de Classe (1 por 1)</span>
+                <span>Etapa A — Efeito de Subclasse (Opcional)</span>
               </span>
-              <span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/30 text-[10px] font-mono text-[#c8aa6e]">1 por 1</span>
+              <span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/30 text-[10px] font-mono text-[#c8aa6e]">Opcional • Manter 2 da Base ou Trocar 1x1</span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               <div class="space-y-2">
                 <span class="block font-bold text-[10px] uppercase tracking-wider text-rose-300 flex items-center gap-1">
                   <iconify-icon icon="lucide:arrow-right-left"></iconify-icon>
-                  <span>Qual efeito da sua Classe Base será substituído?</span>
+                  <span>Efeito da Classe Base (Manter ambos ou substituir 1)</span>
                 </span>
                 <div id="subclass-cfg-base-slots" class="space-y-2"></div>
               </div>
@@ -3118,7 +3118,7 @@
               <div class="space-y-2">
                 <span class="block font-bold text-[10px] uppercase tracking-wider text-emerald-300 flex items-center gap-1">
                   <iconify-icon icon="game-icons:check-mark"></iconify-icon>
-                  <span>Qual efeito da Subclasse entrará no lugar?</span>
+                  <span>Efeito da Subclasse (Opcional)</span>
                 </span>
                 <div id="subclass-cfg-sub-slots" class="space-y-2"></div>
               </div>
@@ -4854,12 +4854,12 @@
   </div>
 
     <!-- Módulos Sequenciais da Aplicação -->
-    <script src="js/01-core-state.js?v=1.17.6"></script>
-    <script src="js/02-websocket-combat.js?v=1.17.6"></script>
-    <script src="js/03-tabs-renderers.js?v=1.17.6"></script>
-    <script src="js/04-modals-character-buffs.js?v=1.17.6"></script>
-    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.6"></script>
-    <script src="js/05b-mesa-board.js?v=1.17.6"></script>
-    <script src="js/06-events-init.js?v=1.17.6"></script>
+    <script src="js/01-core-state.js?v=1.17.7"></script>
+    <script src="js/02-websocket-combat.js?v=1.17.7"></script>
+    <script src="js/03-tabs-renderers.js?v=1.17.7"></script>
+    <script src="js/04-modals-character-buffs.js?v=1.17.7"></script>
+    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.7"></script>
+    <script src="js/05b-mesa-board.js?v=1.17.7"></script>
+    <script src="js/06-events-init.js?v=1.17.7"></script>
 </body>
 </html>

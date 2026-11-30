@@ -401,10 +401,10 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
         assert sync["table"]["sizes"]["char_default_1"] == {"w": 72, "h": 96}
         assert sync["table"]["sizes"]["char_default_2"] == {"w": 420, "h": 468}
 
-        # Static asset query string must be v1.17.6
+        # Static asset query string must be v1.17.7
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.17.6" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.17.6" in resp.text
+        assert "js/01-core-state.js?v=1.17.7" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.17.7" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.17.6' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.17.6' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.17.6' in resp_html.text
+    assert 'styles.css?v=1.17.7' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.17.7' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.17.7' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -1495,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1546,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1583,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1601,7 +1601,7 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
@@ -1621,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1809,7 +1809,7 @@ def test_v1_17_1_reflective_cards_3d_spring_tilt_and_bevel(tmp_path: Path) -> No
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53051))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_html = client.get("/")
     assert 'id="pref-card-tilt-toggle"' in resp_html.text
@@ -1856,7 +1856,7 @@ def test_v1_17_5_modal_open_close_transitions(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53052))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_css = client.get("/styles.css")
     assert resp_css.status_code == 200
@@ -1890,7 +1890,7 @@ def test_v1_17_6_sliding_tooltips_and_default_tilt_half_degree(tmp_path: Path) -
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53053))
 
-    assert main.app.version == "1.17.6"
+    assert main.app.version == "1.17.7"
 
     resp_html = client.get("/")
     assert resp_html.status_code == 200
@@ -1927,6 +1927,84 @@ def test_v1_17_6_sliding_tooltips_and_default_tilt_half_degree(tmp_path: Path) -
     js6 = resp_js6.text
     assert "function initAnimatedTooltipGroups()" in js6
     assert "initAnimatedTooltipGroups();" in js6
+
+
+def test_v1_17_7_optional_subclass_effect_keeps_both_base_class_effects(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client = TestClient(main.app, client=("127.0.0.1", 53054))
+
+    assert main.app.version == "1.17.7"
+
+    classes_catalog = [
+        {
+            "id": "cls_sentinela",
+            "name": "Sentinela",
+            "classEffectsSlots": [
+                {"description": "Bastião Vital", "effects": [{"targetStat": "VIDA", "modifierType": "FLAT", "value": 30}]},
+                {"description": "Couraça Firme", "effects": [{"targetStat": "ARMADURA", "modifierType": "FLAT", "value": 20}]},
+            ],
+            "nodes": [],
+        },
+        {
+            "id": "cls_mago",
+            "name": "Mago",
+            "classEffectsSlots": [
+                {"description": "Mente Arcana", "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 25}]},
+                {"description": "Fluxo Etéreo", "effects": [{"targetStat": "MANA", "modifierType": "FLAT", "value": 40}]},
+            ],
+            "nodes": [
+                {
+                    "id": "nd_mago_talento",
+                    "category": "TALENTO",
+                    "name": "Foco Arcano",
+                    "maxRanks": 3,
+                    "costPerRank": 1,
+                    "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 4}],
+                }
+            ],
+        },
+    ]
+
+    with client.websocket_connect("/ws") as ws:
+        init_msg = _drain_until_type(ws, "state_sync")
+        chars = copy.deepcopy(init_msg["characters"])
+        c1 = chars[0]
+        c1["level"] = 15
+        c1["baseMaxHp"] = 100
+        c1["baseMaxArmor"] = 10
+        c1["baseMaxMana"] = 50
+        c1["baseArcana"] = 0
+        c1["raceId"] = None
+        c1["subraceId"] = None
+        c1["classId"] = "cls_sentinela"
+        c1["subclassId"] = "cls_mago"
+        # Subclasse ativa SEM pegar efeito da subclasse -> mantém AMBOS os 2 efeitos de Sentinela e aplica apenas a habilidade herdada!
+        c1["subclassConfig"] = {
+            "subclassId": "cls_mago",
+            "baseReplacedSlotIndex": None,
+            "subclassSelectedSlotIndex": None,
+            "inheritedNodeId": "nd_mago_talento",
+        }
+        c1["skillTreeProgress"] = {
+            "nd_mago_talento": {"unlocked": True, "rank": 2, "enabled": True},
+        }
+
+        ws.send_json({"type": "update_state", "classes": classes_catalog, "characters": chars})
+        sync = _drain_until_type(ws, "state_sync")
+        c1_synced = next(c for c in sync["characters"] if c["id"] == c1["id"])
+
+        assert c1_synced["subclassConfig"]["baseReplacedSlotIndex"] is None
+        assert c1_synced["subclassConfig"]["subclassSelectedSlotIndex"] is None
+        assert c1_synced["subclassConfig"]["inheritedNodeId"] == "nd_mago_talento"
+        assert c1_synced["maxHp"] == 130  # 100 base + 30 Sentinela Efeito 1 mantido!
+        assert c1_synced["maxArmor"] == 30  # 10 base + 20 Sentinela Efeito 2 mantido!
+        assert c1_synced["maxMana"] == 50  # Nenhum efeito de Mago (+40 MANA) aplicado!
+        assert c1_synced["arcana"] == 8  # Apenas o talento herdado (2 ranks * +4 ARCANA) aplicado, sem os +25 ARCANA do Efeito 1 de Mago!
+
+    resp_js4 = client.get("/js/04-modals-character-buffs.js")
+    assert 'value="NONE"' in resp_js4.text
+    assert "syncPairedSubclassSlotRadios" in resp_js4.text
+
 
 
 

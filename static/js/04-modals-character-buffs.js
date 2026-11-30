@@ -537,14 +537,46 @@
     }
   }
 
+  function syncPairedSubclassSlotRadios(baseRadioName, subRadioName, changedTarget) {
+    const baseRadios = Array.from(document.querySelectorAll(`input[name="${baseRadioName}"]`));
+    const subRadios = Array.from(document.querySelectorAll(`input[name="${subRadioName}"]`));
+    if (baseRadios.length === 0 || subRadios.length === 0) return;
+
+    const checkedBase = baseRadios.find((r) => r.checked);
+    const checkedSub = subRadios.find((r) => r.checked);
+    const baseVal = checkedBase ? String(checkedBase.value) : 'NONE';
+    const subVal = checkedSub ? String(checkedSub.value) : 'NONE';
+
+    if (changedTarget && changedTarget.name === baseRadioName) {
+      if (baseVal === 'NONE') {
+        const noneSub = subRadios.find((r) => r.value === 'NONE');
+        if (noneSub) noneSub.checked = true;
+      } else if (subVal === 'NONE') {
+        const firstSub = subRadios.find((r) => r.value === '0') || subRadios.find((r) => r.value !== 'NONE');
+        if (firstSub) firstSub.checked = true;
+      }
+    } else if (changedTarget && changedTarget.name === subRadioName) {
+      if (subVal === 'NONE') {
+        const noneBase = baseRadios.find((r) => r.value === 'NONE');
+        if (noneBase) noneBase.checked = true;
+      } else if (baseVal === 'NONE') {
+        const firstBase = baseRadios.find((r) => r.value === '0') || baseRadios.find((r) => r.value !== 'NONE');
+        if (firstBase) firstBase.checked = true;
+      }
+    }
+  }
+
   function readInlineCharFormSubclassConfig() {
     const subId = (document.getElementById('char-subclass-select')?.value || '').trim();
     if (!subId) return null;
     const baseSlotRadio = document.querySelector('input[name="charform-sub-base-slot"]:checked');
     const subSlotRadio = document.querySelector('input[name="charform-sub-target-slot"]:checked');
     const nodeRadio = document.querySelector('input[name="charform-sub-inh-node"]:checked');
-    const baseReplacedSlotIndex = baseSlotRadio ? (Number(baseSlotRadio.value) === 1 ? 1 : 0) : 0;
-    const subclassSelectedSlotIndex = subSlotRadio ? (Number(subSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const baseVal = baseSlotRadio ? String(baseSlotRadio.value) : 'NONE';
+    const subVal = subSlotRadio ? String(subSlotRadio.value) : 'NONE';
+    const hasSwap = (baseVal === '0' || baseVal === '1') && (subVal === '0' || subVal === '1');
+    const baseReplacedSlotIndex = hasSwap ? Number(baseVal) : null;
+    const subclassSelectedSlotIndex = hasSwap ? Number(subVal) : null;
     const inheritedNodeId = nodeRadio && nodeRadio.value ? String(nodeRadio.value).trim() : null;
     return {
       subclassId: subId,
@@ -576,8 +608,12 @@
     const baseSlots = getNormalizedClassSlots(baseCls);
     const subSlots = getNormalizedClassSlots(subCls);
     const cfgMatches = existingCfg && String(existingCfg.subclassId || '') === subId;
-    const selBaseIdx = cfgMatches && Number(existingCfg.baseReplacedSlotIndex) === 1 ? 1 : 0;
-    const selSubIdx = cfgMatches && Number(existingCfg.subclassSelectedSlotIndex) === 1 ? 1 : 0;
+    const hasSavedSwap =
+      cfgMatches &&
+      (existingCfg.baseReplacedSlotIndex === 0 || existingCfg.baseReplacedSlotIndex === 1) &&
+      (existingCfg.subclassSelectedSlotIndex === 0 || existingCfg.subclassSelectedSlotIndex === 1);
+    const selBaseVal = hasSavedSwap ? String(existingCfg.baseReplacedSlotIndex) : 'NONE';
+    const selSubVal = hasSavedSwap ? String(existingCfg.subclassSelectedSlotIndex) : 'NONE';
 
     const eligibleNodes = (subCls.nodes || []).filter(
       (n) => n && ['TALENTO', 'ATIVA', 'PASSIVA'].includes(String(n.category || 'TALENTO').toUpperCase())
@@ -595,37 +631,61 @@
         )
         .join(' • ');
 
-    const baseCardsHtml = baseSlots
-      .map((slot, idx) => {
-        const mods = fmtMods(slot.effects);
-        return `
-          <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
-            <input type="radio" name="charform-sub-base-slot" value="${idx}" ${idx === selBaseIdx ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
-            <div class="min-w-0 flex-1">
-              <div class="font-mono font-bold text-[10px] text-rose-300 uppercase">Substituir Efeito ${idx + 1} (${escapeHtml(baseCls ? baseCls.name : 'Sem Classe Base')})</div>
-              ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
-              <div class="text-[10px] font-mono ${mods ? 'text-amber-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
-            </div>
-          </label>
-        `;
-      })
-      .join('');
+    const baseNoneCardHtml = `
+      <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/35 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+        <input type="radio" name="charform-sub-base-slot" value="NONE" ${selBaseVal === 'NONE' ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+        <div class="min-w-0 flex-1">
+          <div class="font-mono font-bold text-[10px] text-sky-300 uppercase">Manter os 2 Efeitos (${escapeHtml(baseCls ? baseCls.name : 'Classe Base')})</div>
+          <div class="text-[11px] app-label leading-snug">Não substituir nenhum efeito da primeira classe.</div>
+        </div>
+      </label>
+    `;
 
-    const subCardsHtml = subSlots
-      .map((slot, idx) => {
-        const mods = fmtMods(slot.effects);
-        return `
-          <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
-            <input type="radio" name="charform-sub-target-slot" value="${idx}" ${idx === selSubIdx ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
-            <div class="min-w-0 flex-1">
-              <div class="font-mono font-bold text-[10px] text-emerald-300 uppercase">Receber Efeito ${idx + 1} (${escapeHtml(subCls.name)})</div>
-              ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
-              <div class="text-[10px] font-mono ${mods ? 'text-emerald-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
-            </div>
-          </label>
-        `;
-      })
-      .join('');
+    const baseCardsHtml =
+      baseNoneCardHtml +
+      baseSlots
+        .map((slot, idx) => {
+          const mods = fmtMods(slot.effects);
+          return `
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
+              <input type="radio" name="charform-sub-base-slot" value="${idx}" ${String(idx) === selBaseVal ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+              <div class="min-w-0 flex-1">
+                <div class="font-mono font-bold text-[10px] text-rose-300 uppercase">Substituir Efeito ${idx + 1} (${escapeHtml(baseCls ? baseCls.name : 'Sem Classe Base')})</div>
+                ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
+                <div class="text-[10px] font-mono ${mods ? 'text-amber-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
+              </div>
+            </label>
+          `;
+        })
+        .join('');
+
+    const subNoneCardHtml = `
+      <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/35 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+        <input type="radio" name="charform-sub-target-slot" value="NONE" ${selSubVal === 'NONE' ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+        <div class="min-w-0 flex-1">
+          <div class="font-mono font-bold text-[10px] text-amber-200 uppercase">Nenhum Efeito da Subclasse (Opcional)</div>
+          <div class="text-[11px] app-label leading-snug">Mantém ativos os 2 efeitos originais da primeira classe.</div>
+        </div>
+      </label>
+    `;
+
+    const subCardsHtml =
+      subNoneCardHtml +
+      subSlots
+        .map((slot, idx) => {
+          const mods = fmtMods(slot.effects);
+          return `
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/60 cursor-pointer transition">
+              <input type="radio" name="charform-sub-target-slot" value="${idx}" ${String(idx) === selSubVal ? 'checked' : ''} class="mt-0.5 accent-amber-500" />
+              <div class="min-w-0 flex-1">
+                <div class="font-mono font-bold text-[10px] text-emerald-300 uppercase">Receber Efeito ${idx + 1} (${escapeHtml(subCls.name)})</div>
+                ${slot.description ? `<div class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</div>` : ''}
+                <div class="text-[10px] font-mono ${mods ? 'text-emerald-200' : 'app-muted italic'}">${mods ? escapeHtml(mods) : 'Sem modificadores numéricos'}</div>
+              </div>
+            </label>
+          `;
+        })
+        .join('');
 
     const nodesHtml =
       eligibleNodes.length > 0
@@ -657,15 +717,15 @@
           <iconify-icon icon="game-icons:crowned-heart"></iconify-icon>
           <span>Configuração da Subclasse: ${escapeHtml(subCls.name)}</span>
         </span>
-        <span class="text-[10px] font-mono text-[#c8aa6e]">Troca 1x1 + 1 Habilidade</span>
+        <span class="text-[10px] font-mono text-[#c8aa6e]">Troca Opcional + 1 Habilidade</span>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div class="space-y-1.5">
-          <span class="block text-[10px] font-bold uppercase text-rose-300">Etapa A.1 — Efeito da Classe Base Substituído</span>
+          <span class="block text-[10px] font-bold uppercase text-rose-300">Etapa A.1 — Efeito da Classe Base (Opcional)</span>
           ${baseCardsHtml}
         </div>
         <div class="space-y-1.5">
-          <span class="block text-[10px] font-bold uppercase text-emerald-300">Etapa A.2 — Efeito da Subclasse Ativado</span>
+          <span class="block text-[10px] font-bold uppercase text-emerald-300">Etapa A.2 — Efeito da Subclasse (Opcional)</span>
           ${subCardsHtml}
         </div>
       </div>
@@ -722,9 +782,14 @@
         }${mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''}<span class="app-muted">${escapeHtml(subRace.description || '')}</span></div>`
       );
     }
+    const hasInlineSwap =
+      Boolean(subCls && inlineCfg) &&
+      (inlineCfg.baseReplacedSlotIndex === 0 || inlineCfg.baseReplacedSlotIndex === 1) &&
+      (inlineCfg.subclassSelectedSlotIndex === 0 || inlineCfg.subclassSelectedSlotIndex === 1);
+
     if (baseCls) {
       const baseSlots = getNormalizedClassSlots(baseCls);
-      if (subCls && inlineCfg) {
+      if (hasInlineSwap) {
         const keptIdx = 1 - inlineCfg.baseReplacedSlotIndex;
         const keptSlot = baseSlots[keptIdx];
         const mStr = fmtMods(keptSlot.effects);
@@ -747,19 +812,27 @@
       }
     }
     if (subCls && inlineCfg) {
-      const subSlots = getNormalizedClassSlots(subCls);
-      const chosenSlot = subSlots[inlineCfg.subclassSelectedSlotIndex];
-      const mStr = fmtMods(chosenSlot.effects);
       const inhNode = inlineCfg.inheritedNodeId
         ? (subCls.nodes || []).find((n) => n && n.id === inlineCfg.inheritedNodeId)
         : null;
-      lines.push(
-        `<div><strong class="text-purple-300">Subclasse (${escapeHtml(subCls.name)} — Efeito ${inlineCfg.subclassSelectedSlotIndex + 1}):</strong> ${
-          mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
-        }<span class="app-muted">${escapeHtml(chosenSlot.description || '')}</span>${
-          inhNode ? ` • <span class="text-amber-300 font-mono font-bold">Habilidade Herdada: [${escapeHtml(inhNode.category)}] ${escapeHtml(inhNode.name)}</span>` : ''
-        }</div>`
-      );
+      if (hasInlineSwap) {
+        const subSlots = getNormalizedClassSlots(subCls);
+        const chosenSlot = subSlots[inlineCfg.subclassSelectedSlotIndex];
+        const mStr = fmtMods(chosenSlot.effects);
+        lines.push(
+          `<div><strong class="text-purple-300">Subclasse (${escapeHtml(subCls.name)} — Efeito ${inlineCfg.subclassSelectedSlotIndex + 1}):</strong> ${
+            mStr ? `<span class="text-emerald-300 font-mono font-bold">[${escapeHtml(mStr)}]</span> ` : ''
+          }<span class="app-muted">${escapeHtml(chosenSlot.description || '')}</span>${
+            inhNode ? ` • <span class="text-amber-300 font-mono font-bold">Habilidade Herdada: [${escapeHtml(inhNode.category)}] ${escapeHtml(inhNode.name)}</span>` : ''
+          }</div>`
+        );
+      } else {
+        lines.push(
+          `<div><strong class="text-purple-300">Subclasse (${escapeHtml(subCls.name)}):</strong> <span class="app-muted">Sem troca de efeito (mantendo os 2 efeitos da Classe Base)</span>${
+            inhNode ? ` • <span class="text-amber-300 font-mono font-bold">Habilidade Herdada: [${escapeHtml(inhNode.category)}] ${escapeHtml(inhNode.name)}</span>` : ''
+          }</div>`
+        );
+      }
     }
 
     if (lines.length === 0) {
@@ -1482,7 +1555,7 @@
 
     charIdInput.value = char.id;
     if (subtitleEl) {
-      subtitleEl.textContent = `${char.name} • Classe Base: ${myBaseClass?.name || 'Nenhuma'} — Substituição 1-por-1 de efeito e herança de 1 habilidade.`;
+      subtitleEl.textContent = `${char.name} • Classe Base: ${myBaseClass?.name || 'Nenhuma'} — Troca de efeito opcional (ou manter os 2 da Base) e herança de 1 habilidade.`;
     }
 
     const currentCfg = char.subclassConfig || null;
@@ -1533,47 +1606,79 @@
       const baseSlots = getNormalizedClassSlots(myBaseClass);
       const subSlots = getNormalizedClassSlots(targetSubCls);
       const isSameAsSaved = currentCfg && currentCfg.subclassId === selSubId;
-      const selBaseIdx = isSameAsSaved && Number(currentCfg.baseReplacedSlotIndex) === 1 ? 1 : 0;
-      const selSubIdx = isSameAsSaved && Number(currentCfg.subclassSelectedSlotIndex) === 1 ? 1 : 0;
+      const hasSavedSwap =
+        isSameAsSaved &&
+        (currentCfg.baseReplacedSlotIndex === 0 || currentCfg.baseReplacedSlotIndex === 1) &&
+        (currentCfg.subclassSelectedSlotIndex === 0 || currentCfg.subclassSelectedSlotIndex === 1);
+      const selBaseVal = hasSavedSwap ? String(currentCfg.baseReplacedSlotIndex) : 'NONE';
+      const selSubVal = hasSavedSwap ? String(currentCfg.subclassSelectedSlotIndex) : 'NONE';
 
       if (baseSlotsEl) {
-        baseSlotsEl.innerHTML = baseSlots
-          .map(
-            (slot, idx) => `
-              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
-                <input type="radio" name="subcfg-base-slot" value="${idx}" ${idx === selBaseIdx ? 'checked' : ''} class="mt-1 accent-amber-500" />
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-serif-fantasy font-bold text-[11px] text-rose-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(myBaseClass?.name || 'Classe Base')}</span>
-                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30">SUBSTITUIR</span>
+        const baseNoneHtml = `
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/35 hover:border-[#c8aa6e]/75 cursor-pointer transition">
+            <input type="radio" name="subcfg-base-slot" value="NONE" ${selBaseVal === 'NONE' ? 'checked' : ''} class="mt-1 accent-amber-500" />
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-serif-fantasy font-bold text-[11px] text-sky-300 uppercase">Manter os 2 Efeitos — ${escapeHtml(myBaseClass?.name || 'Classe Base')}</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-sky-950/50 text-sky-300 border border-sky-500/30">MANTER AMBOS</span>
+              </div>
+              <p class="text-[11px] app-label leading-snug">Não substitui nenhum efeito da primeira classe (Efeitos 1 e 2 permanecem ativos).</p>
+            </div>
+          </label>
+        `;
+        baseSlotsEl.innerHTML =
+          baseNoneHtml +
+          baseSlots
+            .map(
+              (slot, idx) => `
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+                  <input type="radio" name="subcfg-base-slot" value="${idx}" ${String(idx) === selBaseVal ? 'checked' : ''} class="mt-1 accent-amber-500" />
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-serif-fantasy font-bold text-[11px] text-rose-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(myBaseClass?.name || 'Classe Base')}</span>
+                      <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30">SUBSTITUIR</span>
+                    </div>
+                    ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                    <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
                   </div>
-                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
-                  <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
-                </div>
-              </label>
-            `
-          )
-          .join('');
+                </label>
+              `
+            )
+            .join('');
       }
 
       if (subSlotsEl) {
-        subSlotsEl.innerHTML = subSlots
-          .map(
-            (slot, idx) => `
-              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
-                <input type="radio" name="subcfg-sub-slot" value="${idx}" ${idx === selSubIdx ? 'checked' : ''} class="mt-1 accent-amber-500" />
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-serif-fantasy font-bold text-[11px] text-emerald-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(targetSubCls.name)}</span>
-                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950/50 text-emerald-300 border border-emerald-500/30">ATIVAR</span>
+        const subNoneHtml = `
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/35 hover:border-[#c8aa6e]/75 cursor-pointer transition">
+            <input type="radio" name="subcfg-sub-slot" value="NONE" ${selSubVal === 'NONE' ? 'checked' : ''} class="mt-1 accent-amber-500" />
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-serif-fantasy font-bold text-[11px] text-amber-200 uppercase">Nenhum Efeito da Subclasse</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#181512] text-[#c8aa6e] border border-[#c8aa6e]/35">OPCIONAL</span>
+              </div>
+              <p class="text-[11px] app-label leading-snug">Não pega efeito de ${escapeHtml(targetSubCls.name)} e mantém os 2 efeitos da primeira classe.</p>
+            </div>
+          </label>
+        `;
+        subSlotsEl.innerHTML =
+          subNoneHtml +
+          subSlots
+            .map(
+              (slot, idx) => `
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/25 hover:border-[#c8aa6e]/70 cursor-pointer transition">
+                  <input type="radio" name="subcfg-sub-slot" value="${idx}" ${String(idx) === selSubVal ? 'checked' : ''} class="mt-1 accent-amber-500" />
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-serif-fantasy font-bold text-[11px] text-emerald-300 uppercase">Efeito ${idx + 1} — ${escapeHtml(targetSubCls.name)}</span>
+                      <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-950/50 text-emerald-300 border border-emerald-500/30">ATIVAR</span>
+                    </div>
+                    ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                    <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
                   </div>
-                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
-                  <div class="flex flex-wrap gap-1">${fmtModsHtml(slot.effects)}</div>
-                </div>
-              </label>
-            `
-          )
-          .join('');
+                </label>
+              `
+            )
+            .join('');
       }
 
       // Etapa B: Exclusivamente TALENTO, ATIVA e PASSIVA (SUPREMA bloqueada)
@@ -1636,8 +1741,11 @@
     const subSlotRadio = document.querySelector('input[name="subcfg-sub-slot"]:checked');
     const nodeRadio = document.querySelector('input[name="subcfg-inh-node"]:checked');
 
-    const baseReplacedSlotIndex = baseSlotRadio ? (Number(baseSlotRadio.value) === 1 ? 1 : 0) : 0;
-    const subclassSelectedSlotIndex = subSlotRadio ? (Number(subSlotRadio.value) === 1 ? 1 : 0) : 0;
+    const baseVal = baseSlotRadio ? String(baseSlotRadio.value) : 'NONE';
+    const subVal = subSlotRadio ? String(subSlotRadio.value) : 'NONE';
+    const hasSlotSwap = (baseVal === '0' || baseVal === '1') && (subVal === '0' || subVal === '1');
+    const baseReplacedSlotIndex = hasSlotSwap ? Number(baseVal) : null;
+    const subclassSelectedSlotIndex = hasSlotSwap ? Number(subVal) : null;
     const chosenNodeId = nodeRadio && nodeRadio.value ? String(nodeRadio.value).trim() : null;
     const chosenSubCls = chosenSubId ? (state.classes || []).find((c) => c && c.id === chosenSubId) : null;
 
@@ -3306,8 +3414,8 @@
                         `;
                       }
 
-                      return `
-                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-purple-500/30 space-y-2">
+                      const subEffectBlockHtml = sheetSubInfo.hasValidSlotSwap
+                        ? `
                           <div class="p-2 rounded-lg bg-[#181512] border border-emerald-500/30 space-y-1">
                             <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
                               <span class="text-purple-300">EFEITO ${chosenSubIdx + 1} DE ${escapeHtml(sheetSubclass.name.toUpperCase())}</span>
@@ -3316,6 +3424,17 @@
                             ${chosenSubSlot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(chosenSubSlot.description)}</p>` : ''}
                             ${chosenSubPills ? `<div class="flex flex-wrap gap-1 pt-0.5">${chosenSubPills}</div>` : ''}
                           </div>
+                        `
+                        : `
+                          <div class="p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 flex items-center justify-between gap-2 text-[10px] font-mono">
+                            <span class="text-stone-300">Mantendo os 2 efeitos originais da Classe Base</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9px] bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/35 font-bold">SEM TROCA DE EFEITO</span>
+                          </div>
+                        `;
+
+                      return `
+                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-purple-500/30 space-y-2">
+                          ${subEffectBlockHtml}
                           ${inhCardHtml}
                         </div>
                       `;

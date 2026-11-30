@@ -1206,7 +1206,12 @@
       renderCharFormInlineSubclassConfigPanel(clsId, subId, null);
       updateCharacterFormOriginPreview();
     });
-    document.getElementById('char-form-subclass-config-panel')?.addEventListener('change', updateCharacterFormOriginPreview);
+    document.getElementById('char-form-subclass-config-panel')?.addEventListener('change', (e) => {
+      if (typeof syncPairedSubclassSlotRadios === 'function') {
+        syncPairedSubclassSlotRadios('charform-sub-base-slot', 'charform-sub-target-slot', e.target);
+      }
+      updateCharacterFormOriginPreview();
+    });
 
     // Eventos do Modal Dedicado de Inventário 3x(Infinito) (#modal-char-inventory)
     document.querySelectorAll('#inv-modal-type-filters [data-inv-filter]').forEach((btn) => {
@@ -2171,6 +2176,11 @@
     // -------------------------------------------------------------------------
     // Configuração de Subclasse (Nível 15+ — Substituição de Efeito & Herança)
     // -------------------------------------------------------------------------
+    document.getElementById('form-subclass-config')?.addEventListener('change', (e) => {
+      if (typeof syncPairedSubclassSlotRadios === 'function') {
+        syncPairedSubclassSlotRadios('subcfg-base-slot', 'subcfg-sub-slot', e.target);
+      }
+    });
     document.getElementById('form-subclass-config')?.addEventListener('submit', handleSubclassConfigSubmit);
     document.getElementById('btn-remove-subclass-cfg')?.addEventListener('click', () => {
       const charId = document.getElementById('subclass-cfg-char-id')?.value;
