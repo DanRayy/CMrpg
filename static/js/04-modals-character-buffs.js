@@ -1915,7 +1915,7 @@
 
   function updateDamagePreview() {
     const charId = document.getElementById('damage-char-id').value;
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
 
     const outcome = computeCurrentModalDamageResult(char);
@@ -1935,7 +1935,7 @@
   }
 
   function openDamageModal(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     if (!canApplyCombatActions(char)) {
       showToast('Você não possui permissão para aplicar dano a este combatente!', 'warning');
@@ -1957,7 +1957,7 @@
   function handleDamageFormSubmit(e) {
     e.preventDefault();
     const charId = document.getElementById('damage-char-id').value;
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     if (!canApplyCombatActions(char)) {
       showToast('Você não possui permissão para aplicar dano a este combatente!', 'warning');
@@ -1968,21 +1968,24 @@
 
     commitMutation(
       (st, toasts) => {
-        const target = st.characters.find((c) => c.id === charId);
+        const target = findCombatEntityById(charId, st);
         if (!target) return false;
         target.armor = outcome.nextArmor;
         target.hp = outcome.nextHp;
+        if (target.isPet) {
+          target._allowHpOverflow = target.hp > target.maxHp;
+        }
         if (target.hp === 0) {
           target.isDead = true;
           target.pa = 0;
           toasts.push(`${target.name} caiu em batalha (MORTO)!`);
-          syncBattleQueueAliveState(st, toasts);
+          if (!target.isPet) syncBattleQueueAliveState(st, toasts);
         }
         return true;
       },
       {
         actionType: 'DAMAGE_DEALT',
-        targetEntity: `Personagem: ${char.name}`,
+        targetEntity: `${char.isPet ? 'Pet' : 'Personagem'}: ${char.name}`,
         summary: `${char.name} recebeu ${outcome.finalDamage} de dano (HP: ${outcome.nextHp}, Armadura: ${outcome.nextArmor}).`,
       }
     );
@@ -2007,11 +2010,11 @@
   }
 
   function openAttributeModal(charId, attrKey) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     const meta = ATTR_META[attrKey];
     if (!char || !meta) return;
     if (!canApplyCombatActions(char)) {
-      showToast('Você não possui permissão para alterar os atributos de combate deste personagem!', 'warning');
+      showToast('Você não possui permissão para alterar os atributos de combate deste combatente!', 'warning');
       return;
     }
 
@@ -2034,9 +2037,9 @@
     const attrKey = document.getElementById('attr-type-key').value;
     const meta = ATTR_META[attrKey];
     if (!meta) return;
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char || !canApplyCombatActions(char)) {
-      showToast('Você não possui permissão para alterar os atributos de combate deste personagem!', 'warning');
+      showToast('Você não possui permissão para alterar os atributos de combate deste combatente!', 'warning');
       return;
     }
 
@@ -2045,7 +2048,7 @@
     const op = state.activeAttrOp;
 
     commitMutation((st, toasts) => {
-      const target = st.characters.find((c) => c.id === charId);
+      const target = findCombatEntityById(charId, st);
       if (!target) return false;
       const cur = target[attrKey];
       const maxVal = target[meta.maxKey];
@@ -2063,11 +2066,14 @@
 
       target[attrKey] = Math.max(0, nextVal);
       if (attrKey === 'hp') {
+        if (target.isPet) {
+          target._allowHpOverflow = Boolean(allowOverflow && target.hp > maxVal);
+        }
         target.isDead = target.hp === 0;
         if (target.isDead) {
           target.pa = 0;
           toasts.push(`${target.name} caiu em batalha (MORTO)!`);
-          syncBattleQueueAliveState(st, toasts);
+          if (!target.isPet) syncBattleQueueAliveState(st, toasts);
         }
       }
       return true;
@@ -2080,16 +2086,17 @@
   // Ações Rápidas: Regeneração de Mana (REGEN) e Resetar (RESETAR)
   // ---------------------------------------------------------------------------
   function triggerInstantManaRegen(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char || !canApplyCombatActions(char)) {
-      showToast('Você não possui permissão para usar ações rápidas neste personagem!', 'warning');
+      showToast('Você não possui permissão para usar ações rápidas neste combatente!', 'warning');
       return;
     }
     commitMutation((st) => {
-      const target = st.characters.find((c) => c.id === charId);
+      const target = findCombatEntityById(charId, st);
       if (!target) return false;
-      recalculateCharacterDerived(target);
-      const recoveredMana = Math.round(target.maxMana * (target.regen / 100));
+      recalculateEntityDerived(target, st);
+      const regenPct = Number(target.manaRegen ?? target.regen ?? 0);
+      const recoveredMana = Math.round(target.maxMana * (regenPct / 100));
       if (target.mana < target.maxMana) {
         target.mana = Math.min(target.maxMana, target.mana + recoveredMana);
       }
@@ -2106,10 +2113,10 @@
   }
 
   function requestResetCharacter(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     if (!canApplyCombatActions(char) && !canEditCharacter(char)) {
-      showToast('Você não possui permissão para resetar este personagem!', 'warning');
+      showToast('Você não possui permissão para resetar esta ficha!', 'warning');
       return;
     }
 
@@ -2117,24 +2124,24 @@
       icon: '<iconify-icon icon="game-icons:sands-of-time"></iconify-icon>',
       title: `RESETAR ${char.name.toUpperCase()}?`,
       message:
-        'Todos os atributos (Vida, Armadura, Mana, limites máximos, Defesa e Regen%) voltarão ao estado inicial configurado e todos os 7 acúmulos serão zerados. Buffs e Nerfs permanentes serão mantidos.',
+        'Todos os atributos (Vida, Armadura, Mana, PA, limites máximos, Defesa e Regen%) voltarão ao estado inicial configurado e todos os 7 acúmulos serão zerados. Buffs e Nerfs permanentes serão mantidos.',
       confirmText: '<iconify-icon icon="game-icons:sands-of-time"></iconify-icon> <span>Resetar</span>',
       onConfirm: () => {
         commitMutation(
           (st) => {
-            const target = st.characters.find((c) => c.id === charId);
+            const target = findCombatEntityById(charId, st);
             if (!target) return false;
             if (!target.initial) {
               target.initial = {
-                hp: target.baseMaxHp ?? target.maxHp ?? 80,
-                maxHp: target.baseMaxHp ?? target.maxHp ?? 80,
+                hp: target.baseMaxHp ?? target.maxHp ?? (target.isPet ? 60 : 80),
+                maxHp: target.baseMaxHp ?? target.maxHp ?? (target.isPet ? 60 : 80),
                 armor: target.baseMaxArmor ?? target.maxArmor ?? 0,
                 maxArmor: target.baseMaxArmor ?? target.maxArmor ?? 0,
-                mana: target.baseMaxMana ?? target.maxMana ?? 100,
-                maxMana: target.baseMaxMana ?? target.maxMana ?? 100,
-                pa: target.baseMaxPa ?? target.maxPa ?? 3,
-                maxPa: target.baseMaxPa ?? target.maxPa ?? 3,
-                regen: target.baseRegen ?? target.regen ?? 20,
+                mana: target.baseMaxMana ?? target.maxMana ?? (target.isPet ? 50 : 100),
+                maxMana: target.baseMaxMana ?? target.maxMana ?? (target.isPet ? 50 : 100),
+                pa: target.baseMaxPa ?? target.maxPa ?? (target.isPet ? 2 : 3),
+                maxPa: target.baseMaxPa ?? target.maxPa ?? (target.isPet ? 2 : 3),
+                regen: target.baseRegen ?? target.manaRegen ?? target.regen ?? (target.isPet ? 15 : 20),
                 defense: target.baseDefense ?? target.defense ?? 0,
                 attack: target.baseAttack ?? target.attack ?? 0,
                 arcana: target.baseArcana ?? target.arcana ?? 0,
@@ -2149,7 +2156,7 @@
             target.baseMaxHp = init.maxHp;
             target.baseMaxArmor = init.maxArmor;
             target.baseMaxMana = init.maxMana;
-            target.baseRegen = init.regen;
+            target.baseRegen = init.manaRegen ?? init.regen ?? target.baseRegen;
             target.baseDefense = init.defense;
             if (init.attack !== undefined) target.baseAttack = init.attack;
             if (init.arcana !== undefined) target.baseArcana = init.arcana;
@@ -2157,6 +2164,7 @@
             if (init.maxPa !== undefined) target.baseMaxPa = init.maxPa;
             else if (init.pa !== undefined) target.baseMaxPa = init.pa;
             target.armorDegradation = 0;
+            target._allowHpOverflow = false;
             target.activeBuffs = (target.activeBuffs || []).filter(isBuffEffectPermanent);
             target.buffsNerfs = (target.buffsNerfs || []).filter(isBuffEffectPermanent);
             target.buffsNerfs.forEach((b) => {
@@ -2168,8 +2176,9 @@
               target.elementalResistances = deepClone(init.elementalResistances);
             }
 
-            recalculateCharacterDerived(target);
+            recalculateEntityDerived(target, st);
             target.hp = target.maxHp;
+            target._lastComputedMaxHp = target.maxHp;
             target.armor = target.maxArmor;
             target.mana = target.maxMana;
             target.pa = target.maxPa;
@@ -2178,11 +2187,12 @@
               const iMax = init.resistances?.[r.name]?.max ?? 100;
               target.resistances[r.name] = { current: 0, max: iMax, baseMax: iMax };
             }
+            recalculateEntityDerived(target, st);
             return true;
           },
           {
-            actionType: 'CHAR_RESET',
-            targetEntity: `Personagem: ${char.name}`,
+            actionType: char.isPet ? 'PET_RESET' : 'CHAR_RESET',
+            targetEntity: `${char.isPet ? 'Pet' : 'Personagem'}: ${char.name}`,
             summary: `${char.name} foi resetado para seus valores iniciais, preservando efeitos permanentes.`,
           }
         );
@@ -2280,7 +2290,7 @@
   }
 
   function openResistancesPanelModal(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     state.activeResistanceCharId = char.id;
     renderResistancesPanelContent(char);
@@ -2295,7 +2305,7 @@
   }
 
   function openSingleResistanceModal(charId, resName) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     const meta = RESISTANCE_TYPES.find((r) => r.name === resName);
     if (!char || !meta) return;
     if (!canManageAccumulations(char) && !canEditCharacter(char)) {
@@ -2326,14 +2336,14 @@
     const resName = document.getElementById('single-res-name').value;
     const val = Math.max(0, Math.round(Number(document.getElementById('single-res-value-input').value || 0)));
     const op = state.activeResOp;
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char || (!canManageAccumulations(char) && !canEditCharacter(char))) {
       showToast('Você não possui permissão para alterar acúmulos deste combatente!', 'warning');
       return;
     }
 
     commitMutation((st, toasts) => {
-      const target = st.characters.find((c) => c.id === charId);
+      const target = findCombatEntityById(charId, st);
       if (!target || !target.resistances?.[resName]) return false;
 
       const entry = target.resistances[resName];
@@ -2388,7 +2398,7 @@
   // Modal: Buffs e Nerfs (Efeitos Ativos, Modificadores, Permanência e Toggle)
   // ---------------------------------------------------------------------------
   function openBuffsNerfsModal(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     state.activeBuffsNerfsCharId = char.id;
     resetBnForm();
@@ -2445,7 +2455,7 @@
   }
 
   function editBuffNerf(charId, effectId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char || !Array.isArray(char.buffsNerfs)) return;
     if (!canManageAccumulations(char) && !canEditCharacter(char)) {
       showToast('Você não possui permissão para editar efeitos deste combatente!', 'warning');
@@ -2496,23 +2506,23 @@
   }
 
   function toggleBuffNerf(charId, effectId) {
-    const checkChar = state.characters.find((c) => c.id === charId);
+    const checkChar = findCombatEntityById(charId, state);
     if (!checkChar || (!canManageAccumulations(checkChar) && !canEditCharacter(checkChar))) {
       showToast('Você não possui permissão para alterar efeitos deste combatente!', 'warning');
       renderAll();
       return;
     }
     commitMutation((st, toasts) => {
-      const char = st.characters.find((c) => c.id === charId);
+      const char = findCombatEntityById(charId, st);
       if (!char || !Array.isArray(char.buffsNerfs)) return false;
       const eff = char.buffsNerfs.find((e) => e.id === effectId);
       if (!eff) return false;
       eff.enabled = eff.enabled === false ? true : false;
-      recalculateCharacterDerived(char);
+      recalculateEntityDerived(char, st);
       toasts.push(`Efeito "${eff.name || eff.description}" foi ${eff.enabled ? 'ativado' : 'desativado'}.`);
       return true;
     });
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (char) renderBuffsNerfsModalContent(char);
   }
 
@@ -2521,7 +2531,11 @@
     const idInput = document.getElementById('buffs-nerfs-char-id');
     const nameEl = document.getElementById('buffs-nerfs-char-name');
     if (idInput) idInput.value = char.id;
-    if (nameEl) nameEl.textContent = `${char.name} (Nível ${char.level || 1})`;
+    if (nameEl) {
+      nameEl.textContent = char.isPet
+        ? `${char.name} (${char.species || 'Pet'})`
+        : `${char.name} (Nível ${char.level || 1})`;
+    }
 
     const allEffects = Array.isArray(char.buffsNerfs) ? char.buffsNerfs : [];
     const buffs = allEffects.filter((e) => e.type === 'BUFF');
@@ -2686,17 +2700,17 @@
   }
 
   function removeBuffNerf(charId, effectId) {
-    const checkChar = state.characters.find((c) => c.id === charId);
+    const checkChar = findCombatEntityById(charId, state);
     if (!checkChar || (!canManageAccumulations(checkChar) && !canEditCharacter(checkChar))) {
       showToast('Você não possui permissão para remover efeitos deste combatente!', 'warning');
       return;
     }
     commitMutation((st, toasts) => {
-      const char = st.characters.find((c) => c.id === charId);
+      const char = findCombatEntityById(charId, st);
       if (!char || !Array.isArray(char.buffsNerfs)) return false;
       const eff = char.buffsNerfs.find((e) => e.id === effectId);
       char.buffsNerfs = char.buffsNerfs.filter((e) => e.id !== effectId);
-      recalculateCharacterDerived(char);
+      recalculateEntityDerived(char, st);
       if (eff) {
         toasts.push(`Efeito "${eff.name || eff.description}" removido de ${char.name}.`);
         if (eff.statusKey === 'IMUNIDADE_CONGELAMENTO' || eff.name?.toLowerCase().includes('imunidade a congelamento')) {
@@ -2708,14 +2722,14 @@
     if (document.getElementById('bn-editing-id')?.value === effectId) {
       resetBnForm();
     }
-    const updatedChar = state.characters.find((c) => c.id === charId);
+    const updatedChar = findCombatEntityById(charId, state);
     if (updatedChar) renderBuffsNerfsModalContent(updatedChar);
   }
 
   function handleAddBuffNerfSubmit(e) {
     e.preventDefault();
     const charId = document.getElementById('buffs-nerfs-char-id')?.value;
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
     if (!canManageAccumulations(char) && !canEditCharacter(char)) {
       showToast('Você não possui permissão para adicionar efeitos neste combatente!', 'warning');
@@ -2747,7 +2761,7 @@
     const paMod = paModEntry ? Number(paModEntry.value || 0) : 0;
 
     commitMutation((st, toasts) => {
-      const target = st.characters.find((c) => c.id === charId);
+      const target = findCombatEntityById(charId, st);
       if (!target) return false;
       if (!Array.isArray(target.buffsNerfs)) target.buffsNerfs = [];
 
@@ -2795,11 +2809,11 @@
         toasts.push(`${type === 'BUFF' ? 'Buff' : 'Nerf'} "${desc}" aplicado a ${target.name}.`);
       }
 
-      recalculateCharacterDerived(target);
+      recalculateEntityDerived(target, st);
 
       if (paMod < 0) {
         const penalty = calculateCombatantPaPenalty(target);
-        const maxAvail = Math.max(0, (target.baseMaxPa || 3) - penalty);
+        const maxAvail = Math.max(0, (target.baseMaxPa || (target.isPet ? 2 : 3)) - penalty);
         if (target.pa > maxAvail) target.pa = maxAvail;
       }
 
@@ -2807,7 +2821,7 @@
     });
 
     resetBnForm();
-    const updatedChar = state.characters.find((c) => c.id === charId);
+    const updatedChar = findCombatEntityById(charId, state);
     if (updatedChar) renderBuffsNerfsModalContent(updatedChar);
   }
 
@@ -2824,6 +2838,10 @@
     state.activeSheetCharId = char.id;
     renderCharacterSheetModalContent(char);
     openModal('modal-char-sheet');
+  }
+
+  function openCharSheetModal(charId) {
+    return openCharacterSheetModal(charId);
   }
 
   function renderCharacterSheetModalContent(char) {
@@ -2854,20 +2872,38 @@
       }`;
     }
 
+    const linkedPet = !isEnemy
+      ? (state.pets || []).find((p) => p && p.ownerCharId === char.id) || null
+      : null;
+
     const sheetActions = document.getElementById('sheet-header-actions');
     if (sheetActions) {
-      sheetActions.innerHTML = canEdit ? `
-        <button
-          type="button"
-          data-action="sheet-reset-char"
-          data-char-id="${escapeHtml(char.id)}"
-          class="px-2.5 py-1 rounded-lg text-xs font-serif-fantasy font-bold border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/25 transition flex items-center gap-1.5"
-          title="Resetar Personagem (mantendo buffs permanentes)"
-        >
-          <iconify-icon icon="game-icons:sands-of-time"></iconify-icon>
-          <span class="hidden sm:inline">Resetar</span>
-        </button>
-      ` : '';
+      sheetActions.className = 'flex items-center gap-2';
+      const petBtnHtml = linkedPet
+        ? `<button
+            type="button"
+            data-action="sheet-open-pet"
+            data-pet-id="${escapeHtml(linkedPet.id)}"
+            class="px-3 py-1 rounded-lg text-xs font-serif-fantasy font-extrabold uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
+            title="Abrir Ficha Completa do Pet vinculado (${escapeHtml(linkedPet.name)})"
+          >
+            <iconify-icon icon="game-icons:wolf-head"></iconify-icon>
+            <span>Pet</span>
+          </button>`
+        : '';
+      const resetBtnHtml = canEdit
+        ? `<button
+            type="button"
+            data-action="sheet-reset-char"
+            data-char-id="${escapeHtml(char.id)}"
+            class="px-2.5 py-1 rounded-lg text-xs font-serif-fantasy font-bold border border-[#c8aa6e]/40 bg-[#181512] text-[#e6d9bb] hover:bg-[#221d16] transition flex items-center gap-1.5"
+            title="Resetar Personagem (mantendo buffs permanentes)"
+          >
+            <iconify-icon icon="game-icons:sands-of-time"></iconify-icon>
+            <span class="hidden sm:inline">Resetar</span>
+          </button>`
+        : '';
+      sheetActions.innerHTML = `${petBtnHtml}${resetBtnHtml}`;
     }
 
     const body = document.getElementById('sheet-modal-body');
@@ -5509,6 +5545,969 @@
       }
     );
     closeModal('modal-race-form');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sistema Completo de Pets: Cadastro/Edição, Vínculo, Desvínculo e Ficha Completa
+  // ---------------------------------------------------------------------------
+  const PET_FALLBACK_PREVIEW_ICON = '<iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title"></iconify-icon>';
+
+  function createPetSkillEffectRowElement(eff = { targetStat: 'VIDA', modifierType: 'FLAT', value: 5 }) {
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-12 gap-1.5 items-center pet-skill-eff-row';
+    const currentTarget = eff.targetStat || eff.stat || 'VIDA';
+    const currentType =
+      String(eff.modifierType || eff.mode || 'FLAT').toUpperCase() === 'PERCENT' ? 'PERCENT' : 'FLAT';
+    row.innerHTML = `
+      ${renderCustomModifierDropdownHtml(currentTarget, 'data-pet-eff-target', 'col-span-6')}
+      <select data-pet-eff-type class="col-span-3 px-2 py-1.5 app-input font-bold text-xs">
+        <option value="FLAT" ${currentType === 'FLAT' ? 'selected' : ''}>Fixo (+/-)</option>
+        <option value="PERCENT" ${currentType === 'PERCENT' ? 'selected' : ''}>Porcento (%)</option>
+      </select>
+      <input data-pet-eff-val type="number" step="any" value="${eff.value ?? 5}" class="col-span-2 px-2 py-1.5 font-mono font-bold app-input text-xs" />
+      <button type="button" data-remove-pet-skill-eff class="col-span-1 py-1.5 rounded app-secondary-btn text-rose-400 hover:text-rose-300 text-xs flex items-center justify-center font-bold" title="Remover modificador">
+        <iconify-icon icon="lucide:x"></iconify-icon>
+      </button>
+    `;
+    row.querySelector('[data-remove-pet-skill-eff]')?.addEventListener('click', () => row.remove());
+    return row;
+  }
+
+  function updatePetFormSkillCounts() {
+    const pCount = document.querySelectorAll('#pet-form-passives-list .pet-skill-editor-card').length;
+    const aCount = document.querySelectorAll('#pet-form-actives-list .pet-skill-editor-card').length;
+    const sCount = document.querySelectorAll('#pet-form-supremes-list .pet-skill-editor-card').length;
+    const pEl = document.getElementById('pet-form-passives-count');
+    const aEl = document.getElementById('pet-form-actives-count');
+    const sEl = document.getElementById('pet-form-supremes-count');
+    if (pEl) pEl.textContent = String(pCount);
+    if (aEl) aEl.textContent = String(aCount);
+    if (sEl) sEl.textContent = String(sCount);
+  }
+
+  function addPetFormSkillCard(category, skillData = null) {
+    const cat = String(category || 'PASSIVA').toUpperCase();
+    const containerId =
+      cat === 'SUPREMA'
+        ? 'pet-form-supremes-list'
+        : cat === 'ATIVA'
+        ? 'pet-form-actives-list'
+        : 'pet-form-passives-list';
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const sk = skillData || {};
+    const skId = sk.id || `petskill_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const isEnabled = sk.enabled !== false;
+    const borderCls =
+      cat === 'SUPREMA'
+        ? 'border-rose-500/35'
+        : cat === 'ATIVA'
+        ? 'border-[#c8aa6e]/35'
+        : 'border-sky-500/35';
+    const titleColor =
+      cat === 'SUPREMA' ? 'text-rose-300' : cat === 'ATIVA' ? 'gold-title' : 'text-sky-300';
+    const catLabel = cat === 'SUPREMA' ? 'Suprema' : cat === 'ATIVA' ? 'Ativa' : 'Passiva';
+
+    const card = document.createElement('div');
+    card.className = `pet-skill-editor-card p-3 rounded-xl bg-[#12100d] border ${borderCls} space-y-2.5`;
+    card.setAttribute('data-pet-skill-id', skId);
+    card.setAttribute('data-pet-skill-cat', cat);
+
+    card.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-serif-fantasy font-extrabold uppercase text-[11px] ${titleColor} flex items-center gap-1.5">
+          <iconify-icon icon="${cat === 'SUPREMA' ? 'game-icons:ifrit' : cat === 'ATIVA' ? 'game-icons:crossed-swords' : 'game-icons:dragon-shield'}"></iconify-icon>
+          <span>Habilidade ${catLabel}</span>
+        </span>
+        <div class="flex items-center gap-2.5">
+          <label class="inline-flex items-center gap-1.5 text-[10px] font-bold app-muted cursor-pointer">
+            <span>Ativa</span>
+            <span class="fantasy-toggle fantasy-toggle-sm">
+              <input type="checkbox" data-pet-sk-enabled ${isEnabled ? 'checked' : ''} />
+              <span class="fantasy-toggle-slider"></span>
+            </span>
+          </label>
+          <button
+            type="button"
+            data-remove-pet-skill-card
+            class="w-6 h-6 rounded-lg flex items-center justify-center app-secondary-btn text-rose-400 hover:text-rose-300"
+            title="Remover habilidade"
+          >
+            <iconify-icon icon="game-icons:trash-can"></iconify-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="sm:col-span-2">
+          <input
+            type="text"
+            data-pet-sk-name
+            value="${escapeHtml(sk.name || '')}"
+            placeholder="Nome da ${catLabel}..."
+            class="w-full px-2.5 py-1.5 font-bold app-input text-xs"
+          />
+        </div>
+        <div>
+          <input
+            type="text"
+            data-pet-sk-subtype
+            value="${escapeHtml(sk.subtype || '')}"
+            placeholder="Subtipo / Tag (opcional)"
+            class="w-full px-2.5 py-1.5 app-input text-xs"
+          />
+        </div>
+      </div>
+
+      <div>
+        <textarea
+          rows="2"
+          data-pet-sk-desc
+          placeholder="Descrição completa dos efeitos desta habilidade..."
+          class="w-full px-2.5 py-1.5 app-input text-xs leading-relaxed"
+        >${escapeHtml(sk.description || '')}</textarea>
+      </div>
+
+      <div class="grid grid-cols-2 ${cat === 'SUPREMA' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
+        <div>
+          <label class="block text-[9.5px] font-mono uppercase app-muted mb-0.5">Mana</label>
+          <input type="text" data-pet-sk-mana value="${escapeHtml(sk.manaCost || '')}" placeholder="Ex: 20" class="w-full px-2 py-1 font-mono app-input text-xs" />
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-mono uppercase app-muted mb-0.5">PA</label>
+          <input type="text" data-pet-sk-pa value="${escapeHtml(sk.paCost || '')}" placeholder="Ex: 1" class="w-full px-2 py-1 font-mono app-input text-xs" />
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-mono uppercase app-muted mb-0.5">Usos</label>
+          <input type="text" data-pet-sk-uses value="${escapeHtml(sk.uses || '')}" placeholder="Ex: 2/combate" class="w-full px-2 py-1 font-mono app-input text-xs" />
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-mono uppercase app-muted mb-0.5">Recarga</label>
+          <input type="text" data-pet-sk-cd value="${escapeHtml(sk.cooldown || '')}" placeholder="Ex: 3 turnos" class="w-full px-2 py-1 font-mono app-input text-xs" />
+        </div>
+        ${
+          cat === 'SUPREMA'
+            ? `<div>
+                <label class="block text-[9.5px] font-mono uppercase text-rose-300 mb-0.5">Cargas</label>
+                <input type="text" data-pet-sk-charges value="${escapeHtml(sk.charges || '')}" placeholder="Ex: 3" class="w-full px-2 py-1 font-mono app-input text-xs" />
+              </div>`
+            : ''
+        }
+      </div>
+
+      <div class="space-y-1.5 pt-1 border-t app-divider-border">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-serif-fantasy font-bold uppercase gold-title">Modificadores de Status (Opcional)</span>
+          <button
+            type="button"
+            data-add-pet-skill-eff
+            class="px-2 py-0.5 rounded text-[10px] font-bold btn-gold-outline flex items-center gap-1"
+          >
+            <iconify-icon icon="lucide:plus"></iconify-icon>
+            <span>Modificador</span>
+          </button>
+        </div>
+        <div data-pet-sk-effs-list class="space-y-1.5"></div>
+      </div>
+    `;
+
+    const effsListEl = card.querySelector('[data-pet-sk-effs-list]');
+    for (const ef of sk.effects || sk.modifiers || []) {
+      effsListEl?.appendChild(createPetSkillEffectRowElement(ef));
+    }
+
+    card.querySelector('[data-add-pet-skill-eff]')?.addEventListener('click', () => {
+      effsListEl?.appendChild(createPetSkillEffectRowElement());
+    });
+    card.querySelector('[data-remove-pet-skill-card]')?.addEventListener('click', () => {
+      card.remove();
+      updatePetFormSkillCounts();
+    });
+
+    container.appendChild(card);
+    updatePetFormSkillCounts();
+  }
+
+  function renderPetFormGrids(pet = null) {
+    const attrsGrid = document.getElementById('pet-form-attributes-grid');
+    if (attrsGrid) {
+      attrsGrid.innerHTML = CANONICAL_ATTRIBUTES.map((a) => {
+        const val = pet?.attributes?.[a.key] ?? 8;
+        return `
+          <div class="p-2 rounded-lg bg-[#12100d] border app-divider-border">
+            <label class="block font-mono font-bold text-[10px] gold-title mb-1">${a.icon} ${a.label}</label>
+            <input type="number" min="1" step="1" data-pet-attr-input="${a.key}" value="${val}" class="w-full px-2 py-1 font-mono font-bold app-input text-xs" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    const elemGrid = document.getElementById('pet-form-elem-resistances-grid');
+    if (elemGrid) {
+      elemGrid.innerHTML = ELEMENTAL_RESISTANCE_TYPES.map((er) => {
+        const val = pet?.elementalResistances?.[er.key] ?? 0;
+        return `
+          <div class="p-2 rounded-lg bg-[#12100d] border app-divider-border">
+            <label class="block font-mono font-bold text-[10px] ${er.textClass} mb-1">${er.icon} ${escapeHtml(er.label)} %</label>
+            <input type="number" step="any" data-pet-elem-res-input="${er.key}" value="${val}" class="w-full px-2 py-1 font-mono font-bold app-input text-xs" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    const resGrid = document.getElementById('pet-form-resistances-grid');
+    if (resGrid) {
+      resGrid.innerHTML = RESISTANCE_TYPES.map((r) => {
+        const val = pet?.resistances?.[r.name]?.baseMax ?? pet?.resistances?.[r.name]?.max ?? 100;
+        return `
+          <div class="p-2 rounded-lg bg-[#12100d] border app-divider-border">
+            <label class="block font-mono font-bold text-[10px] ${r.textClass} mb-1">${r.icon} ${escapeHtml(r.name)}</label>
+            <input type="number" min="1" step="1" data-pet-res-max-input="${escapeHtml(r.name)}" value="${val}" class="w-full px-2 py-1 font-mono font-bold app-input text-xs" />
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  function openPetFormModal(petId = null) {
+    if (!isEffectiveMaster()) {
+      showToast('Apenas o Mestre pode cadastrar ou editar Pets!', 'warning');
+      return;
+    }
+
+    const existing = petId ? (state.pets || []).find((p) => p && p.id === petId) || null : null;
+    state.editingPetId = existing ? existing.id : null;
+
+    const titleEl = document.getElementById('pet-form-title');
+    if (titleEl) titleEl.textContent = existing ? `EDITAR PET: ${existing.name}` : 'CADASTRAR PET';
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(val ?? '');
+    };
+
+    setVal('pet-form-id', existing ? existing.id : '');
+    setVal('pet-name-input', existing ? existing.name : '');
+    setVal('pet-species-input', existing ? existing.species || '' : '');
+    setVal('pet-max-hp', existing ? existing.baseMaxHp ?? existing.maxHp ?? 60 : 60);
+    setVal('pet-max-armor', existing ? existing.baseMaxArmor ?? existing.maxArmor ?? 0 : 0);
+    setVal('pet-max-mana', existing ? existing.baseMaxMana ?? existing.maxMana ?? 50 : 50);
+    setVal('pet-max-pa', existing ? existing.baseMaxPa ?? existing.maxPa ?? 2 : 2);
+    setVal('pet-mana-regen', existing ? existing.baseRegen ?? existing.manaRegen ?? 15 : 15);
+    setVal('pet-defense', existing ? existing.baseDefense ?? existing.defense ?? 4 : 4);
+    setVal('pet-attack', existing ? existing.baseAttack ?? existing.attack ?? 8 : 8);
+    setVal('pet-arcana', existing ? existing.baseArcana ?? existing.arcana ?? 8 : 8);
+    setVal('pet-santidade', existing ? existing.baseSantidade ?? existing.santidade ?? 0 : 0);
+    setVal('pet-notes-input', existing ? existing.notes || '' : '');
+
+    const lockCheck = document.getElementById('pet-locked-by-master');
+    if (lockCheck) lockCheck.checked = Boolean(existing?.lockedByMaster);
+
+    updateFormImagePreviewUI({
+      inputId: 'pet-image-url',
+      avatarInputId: 'pet-avatar-url',
+      previewId: 'pet-image-preview',
+      clearBtnId: 'btn-pet-clear-image',
+      imageUrl: existing?.image || '',
+      avatarUrl: existing?.avatarUrl || existing?.avatar || '',
+      fallbackIconHtml: PET_FALLBACK_PREVIEW_ICON,
+    });
+    if (document.getElementById('pet-image-file')) {
+      document.getElementById('pet-image-file').value = '';
+    }
+
+    renderPetFormGrids(existing);
+
+    const passivesList = document.getElementById('pet-form-passives-list');
+    const activesList = document.getElementById('pet-form-actives-list');
+    const supremesList = document.getElementById('pet-form-supremes-list');
+    if (passivesList) passivesList.innerHTML = '';
+    if (activesList) activesList.innerHTML = '';
+    if (supremesList) supremesList.innerHTML = '';
+
+    for (const pSk of existing?.passives || []) addPetFormSkillCard('PASSIVA', pSk);
+    for (const aSk of existing?.actives || []) addPetFormSkillCard('ATIVA', aSk);
+    for (const sSk of existing?.supremes || []) addPetFormSkillCard('SUPREMA', sSk);
+    updatePetFormSkillCounts();
+
+    document.getElementById('btn-delete-pet')?.classList.toggle('hidden', !existing);
+    openModal('modal-pet-form');
+  }
+
+  function collectPetFormSkillsFromContainer(containerId, category) {
+    const cards = document.querySelectorAll(`#${containerId} .pet-skill-editor-card`);
+    const list = [];
+    cards.forEach((card, idx) => {
+      const name = (card.querySelector('[data-pet-sk-name]')?.value || '').trim();
+      const desc = (card.querySelector('[data-pet-sk-desc]')?.value || '').trim();
+      const subtype = (card.querySelector('[data-pet-sk-subtype]')?.value || '').trim();
+      const manaCost = (card.querySelector('[data-pet-sk-mana]')?.value || '').trim();
+      const paCost = (card.querySelector('[data-pet-sk-pa]')?.value || '').trim();
+      const uses = (card.querySelector('[data-pet-sk-uses]')?.value || '').trim();
+      const cooldown = (card.querySelector('[data-pet-sk-cd]')?.value || '').trim();
+      const charges = category === 'SUPREMA' ? (card.querySelector('[data-pet-sk-charges]')?.value || '').trim() : '';
+      const enabled = Boolean(card.querySelector('[data-pet-sk-enabled]')?.checked);
+
+      const effects = [];
+      card.querySelectorAll('[data-pet-sk-effs-list] .pet-skill-eff-row').forEach((row) => {
+        const targetStat = row.querySelector('[data-pet-eff-target]')?.value;
+        const modifierType = row.querySelector('[data-pet-eff-type]')?.value || 'FLAT';
+        const valRaw = Number(row.querySelector('[data-pet-eff-val]')?.value || 0);
+        if (targetStat && Number.isFinite(valRaw) && valRaw !== 0) {
+          effects.push({ targetStat, modifierType, value: valRaw });
+        }
+      });
+
+      if (!name && !desc && effects.length === 0) return;
+
+      list.push({
+        id: card.getAttribute('data-pet-skill-id') || `petskill_${Date.now()}_${idx}`,
+        category,
+        name: name || `Habilidade ${idx + 1}`,
+        subtype,
+        description: desc,
+        manaCost,
+        paCost,
+        uses,
+        cooldown,
+        charges,
+        enabled,
+        order: idx,
+        effects,
+      });
+    });
+    return list;
+  }
+
+  function handlePetFormSubmit(e) {
+    e.preventDefault();
+    if (!isEffectiveMaster()) {
+      showToast('Apenas o Mestre pode salvar Pets!', 'warning');
+      return;
+    }
+
+    const petId = (document.getElementById('pet-form-id')?.value || '').trim();
+    const name = (document.getElementById('pet-name-input')?.value || '').trim() || 'Pet Sem Nome';
+    const species = (document.getElementById('pet-species-input')?.value || '').trim();
+    const lockedByMaster = Boolean(document.getElementById('pet-locked-by-master')?.checked);
+    const image = (document.getElementById('pet-image-url')?.value || '').trim() || null;
+    const avatarUrl = (document.getElementById('pet-avatar-url')?.value || '').trim() || image;
+    const notes = (document.getElementById('pet-notes-input')?.value || '').trim();
+
+    const baseMaxHp = Math.max(1, Math.round(Number(document.getElementById('pet-max-hp')?.value || 60)));
+    const baseMaxArmor = Math.max(0, Math.round(Number(document.getElementById('pet-max-armor')?.value || 0)));
+    const baseMaxMana = Math.max(0, Math.round(Number(document.getElementById('pet-max-mana')?.value || 50)));
+    const baseMaxPa = Math.max(0, Math.round(Number(document.getElementById('pet-max-pa')?.value || 2)));
+    const rawRegen = Number(document.getElementById('pet-mana-regen')?.value ?? 15);
+    const baseRegen = Number.isFinite(rawRegen) ? Math.max(0, rawRegen) : 15;
+    const baseDefense = Math.round(Number(document.getElementById('pet-defense')?.value || 0));
+    const baseAttack = Math.round(Number(document.getElementById('pet-attack')?.value || 0));
+    const baseArcana = Math.round(Number(document.getElementById('pet-arcana')?.value || 0));
+    const baseSantidade = Math.round(Number(document.getElementById('pet-santidade')?.value || 0));
+
+    const attributes = {};
+    document.querySelectorAll('[data-pet-attr-input]').forEach((inp) => {
+      const k = inp.getAttribute('data-pet-attr-input');
+      if (k) attributes[k] = Math.max(1, Math.round(Number(inp.value || 8)));
+    });
+
+    const elementalResistances = {};
+    for (const er of ELEMENTAL_RESISTANCE_TYPES) elementalResistances[er.key] = 0;
+    document.querySelectorAll('[data-pet-elem-res-input]').forEach((inp) => {
+      const k = inp.getAttribute('data-pet-elem-res-input');
+      const v = Number(inp.value);
+      if (k) elementalResistances[k] = Number.isFinite(v) ? Number(v.toFixed(1)) : 0;
+    });
+
+    const existing = petId ? (state.pets || []).find((p) => p && p.id === petId) || null : null;
+    const resistances = {};
+    const initialResistances = {};
+    document.querySelectorAll('[data-pet-res-max-input]').forEach((inp) => {
+      const rName = inp.getAttribute('data-pet-res-max-input');
+      if (!rName) return;
+      const rMax = Math.max(1, Math.round(Number(inp.value || 100)));
+      const prevCur = existing?.resistances?.[rName]?.current ?? 0;
+      resistances[rName] = { current: Math.max(0, Math.min(prevCur, rMax)), max: rMax, baseMax: rMax };
+      initialResistances[rName] = { current: 0, max: rMax };
+    });
+
+    const passives = collectPetFormSkillsFromContainer('pet-form-passives-list', 'PASSIVA');
+    const actives = collectPetFormSkillsFromContainer('pet-form-actives-list', 'ATIVA');
+    const supremes = collectPetFormSkillsFromContainer('pet-form-supremes-list', 'SUPREMA');
+
+    const petPayload = {
+      ...(existing ? deepClone(existing) : {}),
+      id: petId || `pet_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      species,
+      image,
+      avatarUrl,
+      avatar: avatarUrl,
+      isPet: true,
+      lockedByMaster,
+      ownerCharId: lockedByMaster ? null : (existing?.ownerCharId || null),
+      baseMaxHp,
+      baseMaxArmor,
+      baseMaxMana,
+      baseMaxPa,
+      baseRegen,
+      manaRegen: baseRegen,
+      baseDefense,
+      baseAttack,
+      baseArcana,
+      baseSantidade,
+      attributes,
+      resistances,
+      elementalResistances,
+      notes,
+      passives,
+      actives,
+      supremes,
+      initial: {
+        hp: baseMaxHp,
+        maxHp: baseMaxHp,
+        armor: baseMaxArmor,
+        maxArmor: baseMaxArmor,
+        mana: baseMaxMana,
+        maxMana: baseMaxMana,
+        pa: baseMaxPa,
+        maxPa: baseMaxPa,
+        manaRegen: baseRegen,
+        defense: baseDefense,
+        attack: baseAttack,
+        arcana: baseArcana,
+        santidade: baseSantidade,
+        resistances: initialResistances,
+        elementalResistances: { ...elementalResistances },
+      },
+    };
+
+    const wsEventType = petId ? 'PET_UPDATE' : 'PET_CREATE';
+    dispatchPetAction(
+      wsEventType,
+      { petId: petPayload.id, pet: petPayload },
+      (st, toasts) => {
+        if (!Array.isArray(st.pets)) st.pets = [];
+        const copyPet = deepClone(petPayload);
+        recalculatePetDerived(copyPet, st);
+        if (!petId) {
+          copyPet.hp = copyPet.maxHp;
+          copyPet.armor = copyPet.maxArmor;
+          copyPet.mana = copyPet.maxMana;
+          copyPet.pa = copyPet.maxPa;
+          copyPet._lastComputedMaxHp = copyPet.maxHp;
+          st.pets.push(copyPet);
+          toasts.push(`Pet "${name}" cadastrado com sucesso.`);
+        } else {
+          const idx = st.pets.findIndex((p) => p && p.id === petId);
+          if (idx >= 0) st.pets[idx] = copyPet;
+          else st.pets.push(copyPet);
+          toasts.push(`Pet "${name}" atualizado.`);
+        }
+        recalculateAllPets(st);
+        return true;
+      },
+      {
+        actionType: wsEventType,
+        targetEntity: `Pet: ${name}`,
+        summary: petId ? `Pet "${name}" atualizado.` : `Pet "${name}" cadastrado.`,
+      }
+    );
+
+    closeModal('modal-pet-form');
+  }
+
+  function requestDeletePet(explicitPetId = null) {
+    if (!isEffectiveMaster()) {
+      showToast('Apenas o Mestre pode remover Pets!', 'warning');
+      return;
+    }
+    const petId = explicitPetId || (document.getElementById('pet-form-id')?.value || '').trim();
+    const pet = (state.pets || []).find((p) => p && p.id === petId);
+    if (!pet) return;
+
+    openConfirmModal({
+      icon: '<iconify-icon icon="game-icons:trash-can" class="text-rose-400"></iconify-icon>',
+      title: `EXCLUIR PET: ${pet.name.toUpperCase()}?`,
+      message: `Deseja realmente remover permanentemente o pet "${pet.name}" da campanha?`,
+      confirmText: '<iconify-icon icon="game-icons:trash-can"></iconify-icon> <span>Excluir Pet</span>',
+      onConfirm: () => {
+        dispatchPetAction(
+          'PET_DELETE',
+          { petId: pet.id },
+          (st, toasts) => {
+            st.pets = (st.pets || []).filter((p) => p && p.id !== pet.id);
+            toasts.push(`Pet "${pet.name}" removido da campanha.`);
+            return true;
+          },
+          {
+            actionType: 'PET_DELETE',
+            targetEntity: `Pet: ${pet.name}`,
+            summary: `Removeu o pet "${pet.name}".`,
+          }
+        );
+        closeModal('modal-pet-form');
+        if (state.activePetSheetId === pet.id) closeModal('modal-pet-sheet');
+      },
+    });
+  }
+
+  function handlePetLinkAction(petId) {
+    const pet = (state.pets || []).find((p) => p && p.id === petId);
+    if (!pet) return;
+    if (pet.lockedByMaster) {
+      showToast('Uso bloqueado pelo Mestre: este Pet não pode ser vinculado.', 'warning');
+      return;
+    }
+    if (pet.ownerCharId) {
+      showToast('Este Pet já está em uso por outro personagem.', 'warning');
+      return;
+    }
+    const myChar = getMyLinkedCharacter(state);
+    if (!myChar) {
+      showToast('Você precisa possuir um personagem para usar um Pet.', 'warning');
+      return;
+    }
+
+    // Se estiver simulando visão de jogador no Host ou desconectado, aplica mutação com auditoria
+    if (state.simulatingPlayer || !state.wsConnected) {
+      commitMutation(
+        (st, toasts) => {
+          const targetPet = (st.pets || []).find((p) => p && p.id === petId);
+          if (!targetPet || targetPet.lockedByMaster || targetPet.ownerCharId) return false;
+          for (const other of st.pets || []) {
+            if (other && other.id !== petId && other.ownerCharId === myChar.id) {
+              other.ownerCharId = null;
+            }
+          }
+          targetPet.ownerCharId = myChar.id;
+          recalculateAllPets(st);
+          toasts.push(`${myChar.name} agora está usando o pet "${targetPet.name}".`);
+          return true;
+        },
+        {
+          actionType: 'PET_LINK',
+          targetEntity: `Pet: ${pet.name}`,
+          summary: `Vinculou o pet "${pet.name}" a "${myChar.name}".`,
+        }
+      );
+      return;
+    }
+
+    dispatchPetAction('PET_LINK', { petId: pet.id, charId: myChar.id });
+  }
+
+  function handlePetUnlinkAction(petId, forceByMaster = false) {
+    const pet = (state.pets || []).find((p) => p && p.id === petId);
+    if (!pet || !pet.ownerCharId) return;
+    if (forceByMaster && !isEffectiveMaster()) {
+      showToast('Apenas o Mestre pode forçar o desvínculo de um Pet.', 'warning');
+      return;
+    }
+    if (!forceByMaster && !isEffectiveMaster() && !isPetOwner(pet, state)) {
+      showToast('Apenas o dono do personagem vinculado pode deixar este Pet.', 'warning');
+      return;
+    }
+
+    const wsType = forceByMaster ? 'PET_FORCE_UNLINK' : 'PET_UNLINK';
+    if (state.simulatingPlayer || !state.wsConnected) {
+      commitMutation(
+        (st, toasts) => {
+          const targetPet = (st.pets || []).find((p) => p && p.id === petId);
+          if (!targetPet) return false;
+          targetPet.ownerCharId = null;
+          recalculateAllPets(st);
+          toasts.push(
+            forceByMaster
+              ? `Mestre forçou o desvínculo do pet "${targetPet.name}".`
+              : `O pet "${targetPet.name}" foi desvinculado.`
+          );
+          return true;
+        },
+        {
+          actionType: wsType,
+          targetEntity: `Pet: ${pet.name}`,
+          summary: forceByMaster
+            ? `Mestre forçou o desvínculo do pet "${pet.name}".`
+            : `Desvinculou o pet "${pet.name}".`,
+        }
+      );
+      return;
+    }
+
+    dispatchPetAction(wsType, { petId: pet.id });
+  }
+
+  function togglePetSkillEnabled(petId, categoryKey, skillId) {
+    const pet = (state.pets || []).find((p) => p && p.id === petId);
+    if (!pet) return;
+    if (!canEditCharacter(pet)) {
+      showToast('Você não tem permissão para alternar habilidades deste Pet.', 'warning');
+      renderAll();
+      return;
+    }
+
+    commitMutation(
+      (st) => {
+        const target = (st.pets || []).find((p) => p && p.id === petId);
+        if (!target || !Array.isArray(target[categoryKey])) return false;
+        const sk = target[categoryKey].find((s) => s && s.id === skillId);
+        if (!sk) return false;
+        sk.enabled = sk.enabled === false ? true : false;
+        recalculatePetDerived(target, st);
+        return true;
+      },
+      {
+        actionType: 'PET_SKILL_TOGGLE',
+        targetEntity: `Pet: ${pet.name}`,
+        summary: `Alternou habilidade em "${pet.name}".`,
+      }
+    );
+  }
+
+  function openPetSheetModal(petId) {
+    const pet = (state.pets || []).find((p) => p && p.id === petId);
+    if (!pet) return;
+    state.activePetSheetId = pet.id;
+    renderPetSheetModalContent(pet);
+    openModal('modal-pet-sheet');
+  }
+
+  function renderPetSheetModalContent(pet) {
+    if (!pet) return;
+    recalculatePetDerived(pet, state);
+    const isMaster = isEffectiveMaster();
+    const activeMem = getActiveMember();
+    const canEdit = canEditCharacter(pet);
+    const canCombat = canApplyCombatActions(pet);
+    const ownerChar = pet.ownerCharId
+      ? (state.characters || []).find((c) => c && !c.isEnemy && !c.isPet && String(c.id) === String(pet.ownerCharId)) || null
+      : null;
+    const myChar = getMyLinkedCharacter(state);
+    const isOwnedByMyPlayerChar = Boolean(
+      ownerChar &&
+        ((!isMaster && isCharacterOwner(ownerChar)) ||
+          (isMaster && activeMem?.characterId && activeMem.characterId === ownerChar.id))
+    );
+
+    const nameEl = document.getElementById('pet-sheet-name');
+    const metaEl = document.getElementById('pet-sheet-meta');
+    const actionsEl = document.getElementById('pet-sheet-header-actions');
+    const bodyEl = document.getElementById('pet-sheet-modal-body');
+    if (!bodyEl) return;
+
+    if (nameEl) {
+      nameEl.textContent = `${pet.name}${pet.species ? ` — ${pet.species}` : ''}`;
+    }
+    if (metaEl) {
+      const ownerPart = pet.lockedByMaster && !ownerChar
+        ? 'Uso bloqueado pelo Mestre'
+        : ownerChar
+        ? `Em uso por ${ownerChar.name} (Nível ${ownerChar.level || 1})`
+        : 'Livre para vínculo';
+      metaEl.textContent = `${ownerPart} • HP ${pet.hp}/${pet.maxHp} • ARM ${pet.armor}/${pet.maxArmor} • MP ${pet.mana}/${pet.maxMana} • PA ${pet.pa}/${pet.maxPa}`;
+    }
+
+    if (actionsEl) {
+      const btns = [];
+      if (!ownerChar && !pet.lockedByMaster && myChar) {
+        btns.push(`
+          <button type="button" data-action="pet-link" data-pet-id="${escapeHtml(pet.id)}" class="px-3 py-1 rounded-lg text-xs font-serif-fantasy font-extrabold uppercase btn-gold-outline flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:wolf-head"></iconify-icon>
+            <span>Usar Pet</span>
+          </button>
+        `);
+      } else if (ownerChar && isOwnedByMyPlayerChar) {
+        btns.push(`
+          <button type="button" data-action="pet-unlink" data-pet-id="${escapeHtml(pet.id)}" class="px-3 py-1 rounded-lg text-xs font-serif-fantasy font-bold uppercase app-secondary-btn flex items-center gap-1.5">
+            <iconify-icon icon="lucide:unlink"></iconify-icon>
+            <span>Deixar Pet</span>
+          </button>
+        `);
+      }
+      if (ownerChar && isMaster) {
+        btns.push(`
+          <button type="button" data-action="pet-force-unlink" data-pet-id="${escapeHtml(pet.id)}" class="pet-btn-force-unlink">
+            <iconify-icon icon="lucide:shield-off"></iconify-icon>
+            <span>Forçar Desvínculo</span>
+          </button>
+        `);
+      }
+      if (canCombat) {
+        btns.push(`
+          <button type="button" data-action="pill-reset" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1 rounded-lg text-xs font-serif-fantasy font-bold border border-[#c8aa6e]/40 bg-[#181512] text-[#e6d9bb] hover:bg-[#221d16] flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:sands-of-time"></iconify-icon>
+            <span class="hidden sm:inline">Resetar</span>
+          </button>
+        `);
+      }
+      if (isMaster) {
+        btns.push(`
+          <button type="button" data-action="open-pet-edit" data-pet-id="${escapeHtml(pet.id)}" class="px-2.5 py-1 rounded-lg text-xs font-serif-fantasy font-bold btn-gold flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:quill-ink"></iconify-icon>
+            <span class="hidden sm:inline">Editar</span>
+          </button>
+        `);
+      }
+      actionsEl.innerHTML = btns.join('');
+    }
+
+    const growth = pet.derived?.growthBonus || { hp: 0, attack: 0, arcana: 0, defense: 0 };
+    const effAttrs = pet.derived?.effectiveAttributes || {};
+    const effElemRes = pet.derived?.effectiveElementalResistances || {};
+
+    const attrsHtml = CANONICAL_ATTRIBUTES.map((a) => {
+      const info = effAttrs[a.key] || {
+        base: pet.attributes?.[a.key] ?? 8,
+        effective: pet.attributes?.[a.key] ?? 8,
+        modifier: getAttributeModifier(pet.attributes?.[a.key] ?? 8),
+        autoSuccessDc: getPassiveAutoSuccessDc(pet.attributes?.[a.key] ?? 8),
+      };
+      return `
+        <div class="p-3 rounded-xl bg-[#181512] border app-divider-border text-center space-y-1">
+          <div class="text-xs font-serif-fantasy font-bold gold-title">${a.icon} ${a.label}</div>
+          <div class="text-2xl font-mono font-black app-title">${info.effective}</div>
+          <div class="text-[10px] font-mono app-muted">Base: ${info.base}</div>
+          <div class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/25 gold-title font-mono font-bold text-xs">
+            Mod: ${info.modifier >= 0 ? '+' : ''}${info.modifier}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const elemResHtml = ELEMENTAL_RESISTANCE_TYPES.map((er) => {
+      const val = effElemRes[er.key] ?? pet.elementalResistances?.[er.key] ?? 0;
+      return `
+        <div class="p-2 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold ${er.textClass} flex items-center justify-center gap-1">${er.icon} <span>${escapeHtml(er.label)}</span></div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${val}%</div>
+        </div>
+      `;
+    }).join('');
+
+    const renderSkillSectionHtml = (title, iconName, accentCls, categoryKey, skillsArr) => {
+      const list = Array.isArray(skillsArr) ? skillsArr : [];
+      const cards =
+        list.length === 0
+          ? `<div class="p-3 rounded-xl bg-[#12100d] border app-divider-border text-[11px] font-mono app-muted italic">Nenhuma habilidade cadastrada nesta categoria.</div>`
+          : `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${list
+                .map((sk) => {
+                  const isEnabled = sk.enabled !== false;
+                  const metaTags = renderSkillCombatMetadataTagsHtml(sk);
+                  const effBadges = (sk.effects || [])
+                    .map((ef) => {
+                      const isPct = String(ef.modifierType || 'FLAT').toUpperCase() === 'PERCENT';
+                      const sign = Number(ef.value || 0) >= 0 ? '+' : '';
+                      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#12100d] text-emerald-300 border border-emerald-500/30">${sign}${ef.value}${isPct ? '%' : ''} ${escapeHtml(formatEffectTargetLabel(ef.targetStat))}</span>`;
+                    })
+                    .join(' ');
+                  return `
+                    <div class="p-3.5 rounded-xl bg-[#181512] border ${
+                      isEnabled ? 'border-[#c8aa6e]/35' : 'border-[#fff4e0]/10 opacity-60'
+                    } space-y-2">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="font-serif-fantasy font-black text-xs sm:text-sm uppercase ${accentCls} flex items-center gap-1.5 flex-wrap">
+                            <span>${escapeHtml(sk.name || 'Habilidade')}</span>
+                            ${
+                              sk.subtype
+                                ? `<span class="px-1.5 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/25 text-[9.5px] font-mono text-[#cfc2a3]">${escapeHtml(sk.subtype)}</span>`
+                                : ''
+                            }
+                          </div>
+                        </div>
+                        ${
+                          canEdit
+                            ? `<label class="fantasy-toggle fantasy-toggle-sm shrink-0" title="${isEnabled ? 'Desativar habilidade' : 'Ativar habilidade'}">
+                                <input
+                                  type="checkbox"
+                                  data-pet-skill-toggle="${escapeHtml(sk.id)}"
+                                  data-pet-id="${escapeHtml(pet.id)}"
+                                  data-pet-skill-cat-key="${categoryKey}"
+                                  ${isEnabled ? 'checked' : ''}
+                                />
+                                <span class="fantasy-toggle-slider"></span>
+                              </label>`
+                            : `<span class="text-[10px] font-mono font-bold ${isEnabled ? 'text-emerald-300' : 'app-muted'}">${isEnabled ? 'ATIVA' : 'INATIVA'}</span>`
+                        }
+                      </div>
+                      ${metaTags}
+                      ${
+                        sk.description
+                          ? `<p class="text-xs app-label whitespace-pre-wrap leading-relaxed">${escapeHtml(sk.description)}</p>`
+                          : ''
+                      }
+                      ${effBadges ? `<div class="flex flex-wrap gap-1 pt-1">${effBadges}</div>` : ''}
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`;
+
+      return `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider text-xs sm:text-sm ${accentCls} flex items-center gap-1.5">
+              <iconify-icon icon="${iconName}"></iconify-icon>
+              <span>${title}</span>
+              <span class="px-2 py-0.5 rounded bg-[#181512] border border-[#c8aa6e]/25 font-mono text-[10px] gold-title">${list.length}</span>
+            </h4>
+          </div>
+          ${cards}
+        </div>
+      `;
+    };
+
+    const petFullImage =
+      (pet.image && String(pet.image).trim()) ||
+      (pet.avatarUrl && String(pet.avatarUrl).trim()) ||
+      null;
+    const petTokenImage =
+      (pet.avatarUrl && String(pet.avatarUrl).trim()) ||
+      petFullImage;
+
+    bodyEl.innerHTML = `
+      <!-- Painel Superior: Avatar, Vínculo e Crescimento por Nível -->
+      <div class="p-4 rounded-xl bg-[#181512] border border-[#c8aa6e]/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <div
+            class="w-16 h-16 rounded-full border-2 border-[#c8aa6e]/75 bg-[#12100d] flex items-center justify-center overflow-hidden shrink-0 ${petFullImage ? 'image-viewer-trigger' : ''}"
+            ${petFullImage ? `data-view-image-src="${escapeHtml(petFullImage)}" data-view-image-title="${escapeHtml(pet.name)}"` : ''}
+          >
+            ${
+              petTokenImage
+                ? `<img src="${escapeHtml(petTokenImage)}" alt="${escapeHtml(pet.name)}" class="w-full h-full object-cover rounded-full pointer-events-none" />`
+                : '<iconify-icon icon="game-icons:wolf-head" class="text-3xl gold-title"></iconify-icon>'
+            }
+          </div>
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-serif-fantasy font-black text-base uppercase gold-title">${escapeHtml(pet.name)}</span>
+              ${
+                pet.species
+                  ? `<span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/30 text-[10px] font-mono text-[#e6d9bb]">${escapeHtml(pet.species)}</span>`
+                  : ''
+              }
+              ${
+                pet.lockedByMaster && !ownerChar
+                  ? `<span class="pet-badge-locked"><iconify-icon icon="game-icons:padlock"></iconify-icon> <span>Uso bloqueado pelo Mestre</span></span>`
+                  : ownerChar
+                  ? `<span class="pet-badge-owned-self"><iconify-icon icon="game-icons:hooded-figure"></iconify-icon> <span>Vinculado a ${escapeHtml(ownerChar.name)} (Nv. ${ownerChar.level || 1})</span></span>`
+                  : `<span class="px-2 py-0.5 rounded bg-[#12100d] border border-[#c8aa6e]/25 text-[10px] font-mono text-[#cfc2a3]">Sem vínculo ativo</span>`
+              }
+            </div>
+            ${
+              ownerChar
+                ? `<div class="pet-growth-strip inline-flex flex-wrap items-center gap-2">
+                    <span class="gold-title font-bold">Bônus de Vínculo (Nv. ${ownerChar.level || 1}):</span>
+                    <span>+${growth.hp} HP (Base ${pet.baseMaxHp})</span>
+                    <span>•</span>
+                    <span>+${growth.attack} ATK (Base ${pet.baseAttack})</span>
+                    <span>•</span>
+                    <span>+${growth.arcana} ARC (Base ${pet.baseArcana})</span>
+                    <span>•</span>
+                    <span>+${growth.defense} DEF (Base ${pet.baseDefense})</span>
+                  </div>`
+                : `<p class="text-[11px] app-muted">Ao vincular a um personagem de nível L, recebe automaticamente +2.2x HP, +0.5x Dano, +3.4x Arcana e +0.8x Defesa.</p>`
+            }
+          </div>
+        </div>
+
+        <!-- Barra Rápida de Manejo do Pet -->
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          ${
+            canCombat
+              ? `<button type="button" data-action="pill-damage" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#241316] border border-[#7f3941] text-[#e3a7ad] hover:bg-[#32181c] flex items-center gap-1"><iconify-icon icon="game-icons:broadsword"></iconify-icon> <span>Dano</span></button>
+                 <button type="button" data-action="pill-attr" data-attr="hp" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#12100d] border border-emerald-500/35 text-emerald-200 hover:bg-[#221d16] flex items-center gap-1"><iconify-icon icon="game-icons:heart-bottle"></iconify-icon> <span>Vida</span></button>
+                 <button type="button" data-action="pill-attr" data-attr="armor" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#12100d] border border-sky-500/35 text-sky-200 hover:bg-[#221d16] flex items-center gap-1"><iconify-icon icon="game-icons:breastplate"></iconify-icon> <span>Armadura</span></button>
+                 <button type="button" data-action="pill-attr" data-attr="mana" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#12100d] border border-indigo-500/35 text-indigo-200 hover:bg-[#221d16] flex items-center gap-1"><iconify-icon icon="game-icons:crystal-bars"></iconify-icon> <span>Mana</span></button>`
+              : ''
+          }
+          <button type="button" data-action="open-resistances" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1"><iconify-icon icon="game-icons:round-bottom-flask"></iconify-icon> <span>Acúmulos</span></button>
+          <button type="button" data-action="open-buffs-nerfs" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1"><iconify-icon icon="game-icons:arrows-shield"></iconify-icon> <span>Buffs/Nerfs</span></button>
+          <button type="button" data-action="pill-notes" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold app-secondary-btn flex items-center gap-1"><iconify-icon icon="game-icons:quill-ink"></iconify-icon> <span>Notas</span></button>
+        </div>
+      </div>
+
+      <!-- Grade de Status de Combate Finais -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-rose-400">VIDA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.hp}/${pet.maxHp}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-sky-400">ARMADURA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.armor}/${pet.maxArmor}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-indigo-400">MANA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.mana}/${pet.maxMana}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase gold-title">PA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.pa}/${pet.maxPa}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-orange-400">DANO (ATK)</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.attack}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-purple-400">ARCANA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.arcana}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-emerald-400">DEFESA</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.defense}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#181512] border app-divider-border text-center">
+          <div class="text-[10px] font-bold uppercase text-violet-400">REGEN</div>
+          <div class="font-mono font-black text-sm app-title mt-0.5">${pet.manaRegen ?? pet.regen ?? 15}%</div>
+        </div>
+      </div>
+
+      <!-- 5 Atributos Canônicos -->
+      <div class="space-y-2">
+        <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title text-xs sm:text-sm flex items-center gap-1.5">
+          <iconify-icon icon="game-icons:dna1"></iconify-icon>
+          <span>5 Atributos do Pet</span>
+        </h4>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          ${attrsHtml}
+        </div>
+      </div>
+
+      <!-- Resistências Elementais -->
+      <div class="space-y-2">
+        <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title text-xs sm:text-sm flex items-center gap-1.5">
+          <iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon>
+          <span>Resistências Elementais (%)</span>
+        </h4>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          ${elemResHtml}
+        </div>
+      </div>
+
+      <!-- Habilidades Ilimitadas: Passivas, Ativas e Supremas -->
+      <div class="space-y-5 pt-2 border-t app-divider-border">
+        ${renderSkillSectionHtml('Passivas do Pet', 'game-icons:dragon-shield', 'text-sky-300', 'passives', pet.passives)}
+        ${renderSkillSectionHtml('Ativas do Pet', 'game-icons:crossed-swords', 'gold-title', 'actives', pet.actives)}
+        ${renderSkillSectionHtml('Supremas do Pet', 'game-icons:ifrit', 'text-rose-300', 'supremes', pet.supremes)}
+      </div>
+
+      ${
+        pet.notes
+          ? `<div class="p-3.5 rounded-xl bg-[#181512] border app-divider-border space-y-1">
+              <span class="font-serif-fantasy font-extrabold uppercase gold-title text-xs flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:book-cover"></iconify-icon>
+                <span>Observações do Pet</span>
+              </span>
+              <p class="text-xs app-label whitespace-pre-wrap leading-relaxed">${escapeHtml(pet.notes)}</p>
+            </div>`
+          : ''
+      }
+    `;
   }
 
 

@@ -28,7 +28,7 @@
   <!-- Iconify Web Component (game-icons) -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <!-- Estilos Customizados -->
-  <link rel="stylesheet" href="styles.css?v=1.17.7" />
+  <link rel="stylesheet" href="styles.css?v=1.19.0" />
 </head>
 <body class="min-h-screen flex select-none icon-tooltips-enabled">
 
@@ -124,6 +124,17 @@
           <span class="flex items-center gap-1.5">
             <span data-nav-cursors="bestiary" class="sidebar-cursors-dots"></span>
             <span id="badge-bestiary-count" class="sidebar-badge">0</span>
+          </span>
+        </button>
+
+        <button type="button" data-nav-tab="pets" data-tab="pets" class="sidebar-nav-item mt-1">
+          <span class="flex items-center gap-2.5">
+            <iconify-icon icon="game-icons:wolf-head" class="text-base"></iconify-icon>
+            <span>Pets</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span data-nav-cursors="pets" class="sidebar-cursors-dots"></span>
+            <span id="badge-pets-count" class="sidebar-badge">0</span>
           </span>
         </button>
 
@@ -655,6 +666,21 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <div id="fichas-battle-filter-wrap" class="t-tt-group hidden" data-tooltip="Mostrar apenas fichas em batalha">
+              <button
+                type="button"
+                id="btn-fichas-battle-filter"
+                data-tooltip="Mostrar apenas fichas em batalha"
+                aria-label="Mostrar apenas fichas em batalha"
+                aria-pressed="false"
+                class="t-tt-trigger tt-compact-btn rounded-lg px-3 py-2 text-xs font-serif-fantasy uppercase tracking-wider app-secondary-btn flex items-center justify-center gap-1.5 transition"
+              >
+                <iconify-icon icon="game-icons:crossed-swords" class="text-base shrink-0 pointer-events-none"></iconify-icon>
+                <span class="tt-btn-label">Mostrar apenas fichas em batalha</span>
+              </button>
+              <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
+            </div>
+
             <div class="t-tt-group flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -912,6 +938,71 @@
             <span>Próxima</span> <span>→</span>
           </button>
         </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- ABA 5B: PETS & COMPANHEIROS                                           -->
+      <!-- ===================================================================== -->
+      <section id="tab-pets" class="tab-section tab-content hidden space-y-5">
+        <div class="fantasy-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <h2 class="font-serif-fantasy text-lg font-extrabold gold-title uppercase tracking-wider flex items-center gap-2">
+                <iconify-icon icon="game-icons:wolf-head"></iconify-icon>
+                <span>Pets &amp; Companheiros</span>
+              </h2>
+              <span id="pets-count-pill" class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#181512] border border-[#c8aa6e]/30 gold-title">0</span>
+            </div>
+            <p class="text-xs app-muted mt-0.5">
+              Companheiros com crescimento automático por nível do dono (HP 2.2x, Dano 0.5x, Arcana 3.4x, Defesa 0.8x) e habilidades ilimitadas.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 flex-1 sm:flex-initial justify-end">
+            <div class="relative flex-1 sm:w-72 min-w-[210px]">
+              <iconify-icon icon="game-icons:magnifying-glass" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-60 pointer-events-none"></iconify-icon>
+              <input
+                id="pets-search-input"
+                type="text"
+                placeholder="Buscar pet, espécie ou dono..."
+                autocomplete="off"
+                class="w-full pl-9 pr-8 py-2 text-xs font-semibold tracking-wide app-input"
+              />
+              <button
+                id="pets-clear-search-btn"
+                type="button"
+                title="Limpar busca"
+                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded items-center justify-center text-xs app-muted hover:text-amber-300"
+              >
+                <iconify-icon icon="lucide:x" class="pointer-events-none"></iconify-icon>
+              </button>
+            </div>
+            <button
+              type="button"
+              id="btn-create-pet"
+              class="master-only-el btn-gold px-4 py-2 text-xs font-serif-fantasy uppercase tracking-wider flex items-center gap-1.5"
+            >
+              <iconify-icon icon="lucide:plus" class="text-sm pointer-events-none"></iconify-icon>
+              <span>Novo Pet</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="empty-pets-state"
+          class="hidden flex-col items-center justify-center py-16 px-4 text-center fantasy-card border-dashed"
+        >
+          <div class="text-4xl mb-3 opacity-75 flex justify-center gold-title">
+            <iconify-icon icon="game-icons:wolf-head"></iconify-icon>
+          </div>
+          <h3 id="empty-pets-title" class="text-lg sm:text-xl font-serif-fantasy font-black tracking-wider uppercase gold-title">
+            NENHUM PET CADASTRADO
+          </h3>
+          <p id="empty-pets-subtitle" class="text-xs sm:text-sm app-muted mt-1 max-w-md">
+            O Mestre pode cadastrar companheiros com múltiplas passivas, ativas e supremas para vínculo com os personagens.
+          </p>
+        </div>
+
+        <div id="pets-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mt-4"></div>
       </section>
 
       <!-- ===================================================================== -->
@@ -4724,6 +4815,302 @@
   </div>
 
   <!-- ========================================================================= -->
+  <!-- MODAL: CRIAR / EDITAR PET (BLOQUEIO PELO MESTRE & HABILIDADES ILIMITADAS) -->
+  <!-- ========================================================================= -->
+  <div id="modal-pet-form" class="modal-backdrop hidden fixed inset-0 z-[72] flex items-center justify-center p-3 sm:p-4">
+    <div class="modal-panel w-full max-w-3xl rounded-2xl overflow-hidden flex flex-col max-h-[92vh] bg-[#12100d] border border-[#c8aa6e]/35">
+      <div class="px-5 py-4 border-b flex items-center justify-between app-modal-header shrink-0 bg-[#181512]">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl flex items-center gold-title"><iconify-icon icon="game-icons:wolf-head"></iconify-icon></span>
+          <h3 id="pet-form-title" class="font-serif-fantasy text-base font-black tracking-wider gold-title uppercase">
+            CADASTRAR PET
+          </h3>
+        </div>
+        <button type="button" data-close-modal="modal-pet-form" class="w-8 h-8 rounded-lg flex items-center justify-center app-icon-btn">
+          <iconify-icon icon="lucide:x"></iconify-icon>
+        </button>
+      </div>
+
+      <form id="form-pet" class="p-5 overflow-y-auto space-y-5 flex-1 text-xs app-scroll">
+        <input type="hidden" id="pet-form-id" value="" />
+        <input type="hidden" id="pet-image-url" value="" />
+        <input type="hidden" id="pet-avatar-url" value="" />
+        <input type="file" id="pet-image-file" accept="image/*" class="hidden" />
+
+        <!-- Avatar Circular Opcional do Pet -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border app-divider-border flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3.5">
+            <div
+              id="pet-image-preview"
+              class="w-16 h-16 rounded-full border-2 border-[#c8aa6e]/70 bg-[#12100d] flex items-center justify-center overflow-hidden shrink-0"
+            >
+              <iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title"></iconify-icon>
+            </div>
+            <div>
+              <span class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title block">Foto / Avatar do Pet (Opcional)</span>
+              <p class="text-[11px] app-muted">Exibido no card da aba Pets e na ficha completa do companheiro.</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-pet-select-image" class="px-3 py-1.5 rounded-lg text-xs font-bold btn-gold-outline flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:portrait"></iconify-icon>
+              <span>Escolher Imagem</span>
+            </button>
+            <button type="button" id="btn-pet-clear-image" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-400 app-secondary-btn hover:bg-rose-500/20 flex items-center gap-1" title="Remover foto e usar ícone padrão">
+              <iconify-icon icon="lucide:x"></iconify-icon>
+              <span>Remover</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Toggle Switch: Impedir que jogadores usem este pet (lockedByMaster) -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border border-[#c8aa6e]/30 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-[#12100d] border border-[#c8aa6e]/30 flex items-center justify-center gold-title text-base shrink-0">
+              <iconify-icon icon="game-icons:padlock"></iconify-icon>
+            </span>
+            <div>
+              <span class="font-serif-fantasy font-extrabold text-xs uppercase tracking-wider gold-title block">
+                Impedir que jogadores usem este pet
+              </span>
+              <p class="text-[11px] app-muted">
+                Quando ativado, bloqueia o vínculo pelos jogadores (caso já esteja vinculado, desvincula automaticamente).
+              </p>
+            </div>
+          </div>
+          <label class="fantasy-toggle shrink-0" title="Impedir que jogadores usem este pet">
+            <input type="checkbox" id="pet-locked-by-master" />
+            <span class="fantasy-toggle-slider"></span>
+          </label>
+        </div>
+
+        <!-- Identificação Básica: Nome e Espécie -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="pet-name-input" class="block font-bold uppercase tracking-wider mb-1 app-label">Nome do Pet</label>
+            <input id="pet-name-input" type="text" required placeholder="Ex: Fenrir, Sombra, Ignis..." maxlength="40" class="w-full px-3 py-2 text-sm font-bold app-input" />
+          </div>
+          <div>
+            <label for="pet-species-input" class="block font-bold uppercase tracking-wider mb-1 app-label">Espécie / Linhagem</label>
+            <input id="pet-species-input" type="text" placeholder="Ex: Lobo das Cinzas, Familiar Arcano..." maxlength="48" class="w-full px-3 py-2 text-sm font-semibold app-input" />
+          </div>
+        </div>
+
+        <!-- Recursos Vitais Base & Combate -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border app-divider-border space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:heart-bottle" class="icon-hp"></iconify-icon>
+              <span>Atributos Base do Pet (Antes do Crescimento por Vínculo)</span>
+            </h4>
+            <span class="text-[10px] font-mono app-muted">Crescimento ao vincular: +2.2x HP • +0.5x ATK • +3.4x ARC • +0.8x DEF por Nível</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <div>
+              <label for="pet-max-hp" class="block font-bold mb-1 text-rose-400"><iconify-icon icon="game-icons:heart-bottle" class="icon-hp"></iconify-icon> <span>Vida Base</span></label>
+              <input id="pet-max-hp" type="number" min="1" step="1" value="60" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-max-armor" class="block font-bold mb-1 text-sky-400"><iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon> <span>Armadura Base</span></label>
+              <input id="pet-max-armor" type="number" min="0" step="1" value="0" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-max-mana" class="block font-bold mb-1 text-indigo-400"><iconify-icon icon="game-icons:crystal-bars" class="icon-mana"></iconify-icon> <span>Mana Base</span></label>
+              <input id="pet-max-mana" type="number" min="0" step="1" value="50" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-max-pa" class="block font-bold mb-1 gold-title"><iconify-icon icon="game-icons:lightning-branches"></iconify-icon> <span>PA Máx</span></label>
+              <input id="pet-max-pa" type="number" min="0" step="1" value="2" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-mana-regen" class="block font-bold mb-1 text-violet-400"><iconify-icon icon="game-icons:fairy-wand" class="icon-mana"></iconify-icon> <span>Regen Mana %</span></label>
+              <input id="pet-mana-regen" type="number" min="0" step="any" value="15" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-defense" class="block font-bold mb-1 text-emerald-400"><iconify-icon icon="game-icons:dragon-shield"></iconify-icon> <span>Defesa Base</span></label>
+              <input id="pet-defense" type="number" step="1" value="4" required class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-attack" class="block font-bold mb-1 text-orange-400"><iconify-icon icon="game-icons:gladius" class="icon-dmg"></iconify-icon> <span>Dano (ATK) Base</span></label>
+              <input id="pet-attack" type="number" step="1" value="8" class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-arcana" class="block font-bold mb-1 text-purple-400"><iconify-icon icon="game-icons:crystal-ball"></iconify-icon> <span>Arcana Base</span></label>
+              <input id="pet-arcana" type="number" step="1" value="8" class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+            <div>
+              <label for="pet-santidade" class="block font-bold mb-1 text-amber-300"><iconify-icon icon="game-icons:sparkles"></iconify-icon> <span>Santidade Base</span></label>
+              <input id="pet-santidade" type="number" step="1" value="0" class="w-full px-2.5 py-1.5 font-mono font-bold app-input" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 Atributos Canônicos do Pet -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border app-divider-border space-y-2.5">
+          <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:dna1"></iconify-icon>
+            <span>5 Atributos do Pet</span>
+          </h4>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="pet-form-attributes-grid"></div>
+        </div>
+
+        <!-- Resistências Elementais (%) e Limites de Acúmulos -->
+        <div class="p-3.5 rounded-xl bg-[#181512] border app-divider-border space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider gold-title flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon>
+              <span>Resistências Elementais (%)</span>
+            </h4>
+            <button type="button" id="btn-reset-pet-elem-res" class="text-[11px] font-bold gold-title hover:underline">Zerar (0%)</button>
+          </div>
+          <div id="pet-form-elem-resistances-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+
+          <div class="pt-2 border-t app-divider-border flex items-center justify-between">
+            <h4 class="font-serif-fantasy font-extrabold uppercase tracking-wider app-muted flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:round-bottom-flask"></iconify-icon>
+              <span>Limites Máximos dos 7 Acúmulos</span>
+            </h4>
+            <button type="button" id="btn-reset-pet-status-res" class="text-[11px] font-bold gold-title hover:underline">Padrão (100)</button>
+          </div>
+          <div id="pet-form-resistances-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+        </div>
+
+        <!-- HABILIDADES ILIMITADAS DO PET: MÚLTIPLAS PASSIVAS, ATIVAS E SUPREMAS -->
+        <div class="p-4 rounded-xl bg-[#181512] border border-[#c8aa6e]/35 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b app-divider-border">
+            <div>
+              <h4 class="font-serif-fantasy font-black text-xs sm:text-sm uppercase gold-title flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:spell-book"></iconify-icon>
+                <span>Habilidades Ilimitadas do Pet (Passivas, Ativas &amp; Supremas)</span>
+              </h4>
+              <p class="text-[11px] app-muted mt-0.5">
+                Sem limite de quantidade: cadastre múltiplas passivas (com modificadores de status opcionais), múltiplas ativas e múltiplas supremas.
+              </p>
+            </div>
+          </div>
+
+          <!-- Passivas Ilimitadas -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-serif-fantasy font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5 text-xs">
+                <iconify-icon icon="game-icons:dragon-shield"></iconify-icon>
+                <span>Passivas (Sem Limite)</span>
+                <span id="pet-form-passives-count" class="px-1.5 py-0.5 rounded bg-[#12100d] border border-sky-500/30 font-mono text-[10px]">0</span>
+              </span>
+              <button
+                type="button"
+                id="btn-pet-add-passive"
+                class="px-3 py-1 rounded-lg text-[11px] font-bold btn-gold-outline flex items-center gap-1"
+              >
+                <iconify-icon icon="lucide:plus"></iconify-icon>
+                <span>Adicionar Passiva</span>
+              </button>
+            </div>
+            <div id="pet-form-passives-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Ativas Ilimitadas -->
+          <div class="space-y-2 pt-3 border-t app-divider-border">
+            <div class="flex items-center justify-between">
+              <span class="font-serif-fantasy font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5 text-xs">
+                <iconify-icon icon="game-icons:crossed-swords"></iconify-icon>
+                <span>Ativas (Sem Limite)</span>
+                <span id="pet-form-actives-count" class="px-1.5 py-0.5 rounded bg-[#12100d] border border-amber-500/30 font-mono text-[10px]">0</span>
+              </span>
+              <button
+                type="button"
+                id="btn-pet-add-active"
+                class="px-3 py-1 rounded-lg text-[11px] font-bold btn-gold-outline flex items-center gap-1"
+              >
+                <iconify-icon icon="lucide:plus"></iconify-icon>
+                <span>Adicionar Ativa</span>
+              </button>
+            </div>
+            <div id="pet-form-actives-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Supremas Ilimitadas -->
+          <div class="space-y-2 pt-3 border-t app-divider-border">
+            <div class="flex items-center justify-between">
+              <span class="font-serif-fantasy font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5 text-xs">
+                <iconify-icon icon="game-icons:ifrit"></iconify-icon>
+                <span>Supremas (Sem Limite)</span>
+                <span id="pet-form-supremes-count" class="px-1.5 py-0.5 rounded bg-[#12100d] border border-rose-500/30 font-mono text-[10px]">0</span>
+              </span>
+              <button
+                type="button"
+                id="btn-pet-add-supreme"
+                class="px-3 py-1 rounded-lg text-[11px] font-bold btn-gold-outline flex items-center gap-1"
+              >
+                <iconify-icon icon="lucide:plus"></iconify-icon>
+                <span>Adicionar Suprema</span>
+              </button>
+            </div>
+            <div id="pet-form-supremes-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Notas / Lore Inicial -->
+        <div>
+          <label for="pet-notes-input" class="block font-bold uppercase mb-1 app-label flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:book-cover"></iconify-icon>
+            <span>Observações / Descrição do Pet</span>
+          </label>
+          <textarea id="pet-notes-input" rows="2" placeholder="Origem, comportamento ou regras especiais deste companheiro..." class="w-full px-3 py-2 app-input"></textarea>
+        </div>
+
+        <!-- Rodapé -->
+        <div class="pt-3 border-t app-divider-border flex items-center justify-between gap-3">
+          <button
+            type="button"
+            id="btn-delete-pet"
+            class="hidden px-4 py-2 rounded-lg font-extrabold text-xs uppercase tracking-wider bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-500/40 transition flex items-center gap-1.5"
+          >
+            <iconify-icon icon="game-icons:trash-can"></iconify-icon>
+            <span>Excluir Pet</span>
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" data-close-modal="modal-pet-form" class="px-4 py-2 rounded-lg font-bold text-xs uppercase app-secondary-btn">
+              Cancelar
+            </button>
+            <button type="submit" class="btn-gold px-5 py-2 font-serif-fantasy text-xs uppercase tracking-wider flex items-center gap-1.5">
+              <iconify-icon icon="game-icons:save"></iconify-icon>
+              <span>Salvar Pet</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: FICHA COMPLETA DO PET (ATRIBUTOS, CRESCIMENTO & HABILIDADES)       -->
+  <!-- ========================================================================= -->
+  <div id="modal-pet-sheet" class="modal-backdrop hidden fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4">
+    <div class="modal-panel w-full max-w-4xl rounded-2xl overflow-hidden flex flex-col max-h-[92vh] bg-[#12100d] border border-[#c8aa6e]/35">
+      <div class="px-5 py-4 border-b flex items-center justify-between gap-3 app-modal-header shrink-0 bg-[#181512]">
+        <div class="flex items-center gap-3 min-w-0">
+          <iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title shrink-0"></iconify-icon>
+          <div class="min-w-0">
+            <h3 id="pet-sheet-name" class="font-serif-fantasy text-lg font-black uppercase gold-title truncate">FICHA DO PET</h3>
+            <p id="pet-sheet-meta" class="text-xs font-mono app-muted truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div id="pet-sheet-header-actions" class="flex flex-wrap items-center gap-2"></div>
+          <button type="button" data-close-modal="modal-pet-sheet" class="w-8 h-8 rounded-lg flex items-center justify-center app-icon-btn">
+            <iconify-icon icon="lucide:x"></iconify-icon>
+          </button>
+        </div>
+      </div>
+
+      <div id="pet-sheet-modal-body" class="p-5 overflow-y-auto space-y-5 flex-1 text-xs app-scroll">
+        <!-- Preenchido dinamicamente pelo JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
   <!-- MODAL: EDITAR IMAGEM CIRCULAR (CROP, ZOOM, ROTAÇÃO E ARRASTE)             -->
   <!-- ========================================================================= -->
   <div id="modal-image-cropper" class="modal-backdrop hidden fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-4">
@@ -4854,12 +5241,12 @@
   </div>
 
     <!-- Módulos Sequenciais da Aplicação -->
-    <script src="js/01-core-state.js?v=1.17.7"></script>
-    <script src="js/02-websocket-combat.js?v=1.17.7"></script>
-    <script src="js/03-tabs-renderers.js?v=1.17.7"></script>
-    <script src="js/04-modals-character-buffs.js?v=1.17.7"></script>
-    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.17.7"></script>
-    <script src="js/05b-mesa-board.js?v=1.17.7"></script>
-    <script src="js/06-events-init.js?v=1.17.7"></script>
+    <script src="js/01-core-state.js?v=1.19.0"></script>
+    <script src="js/02-websocket-combat.js?v=1.19.0"></script>
+    <script src="js/03-tabs-renderers.js?v=1.19.0"></script>
+    <script src="js/04-modals-character-buffs.js?v=1.19.0"></script>
+    <script src="js/05-modals-notes-inventory-bestiary.js?v=1.19.0"></script>
+    <script src="js/05b-mesa-board.js?v=1.19.0"></script>
+    <script src="js/06-events-init.js?v=1.19.0"></script>
 </body>
 </html>

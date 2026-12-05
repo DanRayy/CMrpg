@@ -645,6 +645,79 @@
       syncCharacterSearchUI('', false);
     });
 
+    document.getElementById('btn-fichas-battle-filter')?.addEventListener('click', () => {
+      const battle = getBattleState();
+      if (!battle || !(battle.isActive || battle.active)) {
+        state.fichasOnlyInBattle = false;
+        renderCharactersTab();
+        return;
+      }
+      state.fichasOnlyInBattle = !state.fichasOnlyInBattle;
+      renderCharactersTab();
+    });
+
+    // Eventos da Aba Pets & Modal de Cadastro/Edição de Pet
+    document.getElementById('pets-search-input')?.addEventListener('input', (e) => {
+      state.petsSearchQuery = e.target.value || '';
+      if (typeof renderPetsTab === 'function') renderPetsTab();
+    });
+    document.getElementById('pets-clear-search-btn')?.addEventListener('click', () => {
+      state.petsSearchQuery = '';
+      const inp = document.getElementById('pets-search-input');
+      if (inp) inp.value = '';
+      if (typeof renderPetsTab === 'function') renderPetsTab();
+    });
+    document.getElementById('btn-create-pet')?.addEventListener('click', () => {
+      openPetFormModal(null);
+    });
+    document.getElementById('form-pet')?.addEventListener('submit', handlePetFormSubmit);
+    document.getElementById('btn-delete-pet')?.addEventListener('click', () => requestDeletePet(null));
+    document.getElementById('btn-pet-add-passive')?.addEventListener('click', () => addPetFormSkillCard('PASSIVA'));
+    document.getElementById('btn-pet-add-active')?.addEventListener('click', () => addPetFormSkillCard('ATIVA'));
+    document.getElementById('btn-pet-add-supreme')?.addEventListener('click', () => addPetFormSkillCard('SUPREMA'));
+    document.getElementById('btn-reset-pet-elem-res')?.addEventListener('click', () => {
+      document.querySelectorAll('[data-pet-elem-res-input]').forEach((inp) => (inp.value = '0'));
+    });
+    document.getElementById('btn-reset-pet-status-res')?.addEventListener('click', () => {
+      document.querySelectorAll('[data-pet-res-max-input]').forEach((inp) => (inp.value = '100'));
+    });
+    document.getElementById('btn-pet-select-image')?.addEventListener('click', () => {
+      document.getElementById('pet-image-file')?.click();
+    });
+    document.getElementById('pet-image-file')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      openCircularImageCropperModal(file, {
+        category: 'pets',
+        onComplete: (res) => {
+          const avatarUrl = typeof res === 'object' ? (res.avatarUrl || res.url) : res;
+          const originalUrl = typeof res === 'object' ? (res.originalUrl || res.imageUrl || res.url) : res;
+          updateFormImagePreviewUI({
+            inputId: 'pet-image-url',
+            avatarInputId: 'pet-avatar-url',
+            previewId: 'pet-image-preview',
+            clearBtnId: 'btn-pet-clear-image',
+            imageUrl: originalUrl,
+            avatarUrl: avatarUrl,
+            fallbackIconHtml: '<iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title"></iconify-icon>',
+          });
+        },
+      });
+      e.target.value = '';
+    });
+    document.getElementById('btn-pet-clear-image')?.addEventListener('click', () => {
+      updateFormImagePreviewUI({
+        inputId: 'pet-image-url',
+        avatarInputId: 'pet-avatar-url',
+        previewId: 'pet-image-preview',
+        clearBtnId: 'btn-pet-clear-image',
+        imageUrl: '',
+        avatarUrl: '',
+        fallbackIconHtml: '<iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title"></iconify-icon>',
+      });
+      if (document.getElementById('pet-image-file')) document.getElementById('pet-image-file').value = '';
+    });
+
     // Botão CRIAR Personagem + Preset Nível 1 Canônico + 3 Botões de Habilidade no Formulário
     document.getElementById('btn-create-char')?.addEventListener('click', openCreateCharacterModal);
     document.getElementById('btn-fichas-create-char')?.addEventListener('click', openCreateCharacterModal);
@@ -874,7 +947,7 @@
         const effectId = delBtn.getAttribute('data-effect-id');
         if (charId && effectId) {
           removeBuffNerf(charId, effectId);
-          const updatedChar = state.characters.find((c) => c.id === charId);
+          const updatedChar = findCombatEntityById(charId, state);
           if (updatedChar) renderBuffsNerfsModalContent(updatedChar);
         }
         return;
@@ -1270,12 +1343,39 @@
     document.getElementById('form-item-recipient')?.addEventListener('submit', handleItemRecipientSubmit);
     document.getElementById('form-sell-escrow')?.addEventListener('submit', handleSellEscrowSubmit);
 
-    // Delegação nos Cards de Personagens (Grade Principal e Iniciativa)
+    // Delegação nos Cards de Personagens, Pets, Ficha do Jogador e Ficha do Pet
     const handleCharActionClick = (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const action = btn.getAttribute('data-action');
+      const petId = btn.getAttribute('data-pet-id');
       const charId = btn.getAttribute('data-char-id');
+
+      if (action === 'open-pet-sheet' || action === 'sheet-open-pet') {
+        if (petId) openPetSheetModal(petId);
+        return;
+      }
+      if (action === 'open-pet-edit') {
+        if (petId) openPetFormModal(petId);
+        return;
+      }
+      if (action === 'delete-pet') {
+        if (petId) requestDeletePet(petId);
+        return;
+      }
+      if (action === 'pet-link') {
+        if (petId) handlePetLinkAction(petId);
+        return;
+      }
+      if (action === 'pet-unlink') {
+        if (petId) handlePetUnlinkAction(petId, false);
+        return;
+      }
+      if (action === 'pet-force-unlink') {
+        if (petId) handlePetUnlinkAction(petId, true);
+        return;
+      }
+
       if (!charId) return;
 
       if (action === 'open-edit') openEditCharacterModal(charId);
@@ -1306,13 +1406,14 @@
           toggleCharacterCompactMode(charId);
         }
       } else if (action === 'toggle-combat-stat') {
-        const c = (state.characters || []).find((x) => x.id === charId);
+        const c = findCombatEntityById(charId, state);
         if (!c) return;
         if (!state.cardCombatStatMode) state.cardCombatStatMode = {};
         const defaultMode = Number(c.attack ?? 0) >= Number(c.arcana ?? 0) ? 'ATTACK' : 'ARCANA';
         const curMode = state.cardCombatStatMode[charId] || defaultMode;
         state.cardCombatStatMode[charId] = curMode === 'ATTACK' ? 'ARCANA' : 'ATTACK';
         if (typeof renderCharactersTab === 'function') renderCharactersTab();
+        if (typeof renderPetsTab === 'function') renderPetsTab();
         if (typeof renderMesaBoard === 'function') renderMesaBoard();
       }
     };
@@ -1345,6 +1446,24 @@
     const mesaVp = document.getElementById('mesa-viewport');
     if (mesaVp) {
       mesaVp.addEventListener('click', handleCharActionClick);
+    }
+
+    document.getElementById('pets-grid')?.addEventListener('click', handleCharActionClick);
+    document.getElementById('sheet-header-actions')?.addEventListener('click', handleCharActionClick);
+
+    const petSheetModal = document.getElementById('modal-pet-sheet');
+    if (petSheetModal) {
+      petSheetModal.addEventListener('click', handleCharActionClick);
+      petSheetModal.addEventListener('change', (e) => {
+        const toggle = e.target.closest('[data-pet-skill-toggle]');
+        if (!toggle) return;
+        const skId = toggle.getAttribute('data-pet-skill-toggle');
+        const petId = toggle.getAttribute('data-pet-id') || state.activePetSheetId;
+        const catKey = toggle.getAttribute('data-pet-skill-cat-key');
+        if (petId && catKey && skId) {
+          togglePetSkillEnabled(petId, catKey, skId);
+        }
+      });
     }
 
     if (typeof initMesaBoardEvents === 'function') {
@@ -3803,6 +3922,7 @@
   function initReflectiveCardsTilt() {
     const containers = [
       document.getElementById('characters-grid'),
+      document.getElementById('pets-grid'),
       document.getElementById('mesa-viewport'),
     ].filter(Boolean);
     if (containers.length === 0) return;
@@ -4146,7 +4266,11 @@
     document.addEventListener('click', (e) => {
       const trigger = e.target instanceof Element ? e.target.closest('.t-tt-trigger[data-tooltip]') : null;
       if (!trigger) return;
-      if (!trigger.hasAttribute('data-item-type') && !trigger.hasAttribute('data-shop-item-type')) {
+      if (
+        !trigger.hasAttribute('data-item-type') &&
+        !trigger.hasAttribute('data-shop-item-type') &&
+        trigger.id !== 'btn-fichas-battle-filter'
+      ) {
         hideGroupTooltip(trigger.closest('.t-tt-group'));
       }
     });

@@ -27,6 +27,7 @@ from rules_engine import (
     STATUS_RESISTANCE_TYPES,
     calculate_xp_required_for_level,
     compute_character_derived_stats,
+    compute_pet_derived_stats,
     evaluate_damage_pipeline,
 )
 from table_engine import (
@@ -79,6 +80,7 @@ def ensure_upload_directories() -> None:
     for folder in (
         STATIC_DIR / "img" / "fichas" / "personagens",
         STATIC_DIR / "img" / "fichas" / "inimigos",
+        STATIC_DIR / "img" / "fichas" / "pets",
         STATIC_DIR / "img" / "itens" / "armas",
         STATIC_DIR / "img" / "itens" / "armaduras",
         STATIC_DIR / "img" / "itens" / "acessorios",
@@ -977,10 +979,16 @@ def build_default_campaign_state() -> Dict[str, Any]:
         "skillTrees": build_default_skill_trees(),
         "classes": build_default_classes(),
         "races": build_default_races(),
+        "pets": build_default_pets(),
         "table": build_default_table_state(),
         "undo_stack": [],
         "redo_stack": [],
     }
+
+
+def build_default_pets() -> List[Dict[str, Any]]:
+    """Retorna lista vazia por padrão para Pets cadastrados na campanha."""
+    return []
 
 
 def build_default_skill_trees() -> List[Dict[str, Any]]:
@@ -1574,6 +1582,170 @@ def normalize_character(
     return char
 
 
+def _normalize_pet_skill_list(raw_list: Any, default_category: str) -> List[Dict[str, Any]]:
+    if not isinstance(raw_list, list):
+        return []
+    normalized: List[Dict[str, Any]] = []
+    for idx, sk in enumerate(raw_list):
+        if not isinstance(sk, dict):
+            continue
+        item = copy.deepcopy(sk)
+        item["id"] = str(item.get("id") or f"petskill_{uuid.uuid4().hex[:8]}")
+        item["category"] = default_category
+        item["name"] = str(item.get("name") or "Habilidade Sem Nome").strip()
+        item["subtype"] = str(item.get("subtype") or "").strip()
+        item["description"] = str(item.get("description") or "").strip()
+        item["manaCost"] = str(item.get("manaCost") or "").strip()
+        item["paCost"] = str(item.get("paCost") or "").strip()
+        item["uses"] = str(item.get("uses") or "").strip()
+        item["cooldown"] = str(item.get("cooldown") or "").strip()
+        item["charges"] = str(item.get("charges") or "").strip() if default_category == "SUPREMA" else ""
+        item["enabled"] = item.get("enabled") is not False
+        item["order"] = int(item.get("order", idx))
+        raw_effs = item.get("effects") if isinstance(item.get("effects"), list) else item.get("modifiers")
+        item["effects"] = _normalize_stat_effect_list(raw_effs)
+        normalized.append(item)
+    return normalized
+
+
+def normalize_pet(raw: Dict[str, Any], state_obj: Dict[str, Any]) -> Dict[str, Any]:
+    """Normaliza a estrutura completa de um Pet e calcula seus status derivados (incluindo crescimento por nível do dono)."""
+    pet = copy.deepcopy(raw or {})
+    pet["id"] = str(pet.get("id") or f"pet_{uuid.uuid4().hex[:8]}")
+    name = str(pet.get("name") or "").strip()
+    pet["name"] = name if name else "Pet Sem Nome"
+    pet["species"] = str(pet.get("species") or "").strip()
+    pet["isPet"] = True
+
+    raw_img = pet.get("image")
+    pet["image"] = str(raw_img).strip() if isinstance(raw_img, str) and raw_img.strip() else None
+    raw_avatar = pet.get("avatarUrl") if pet.get("avatarUrl") is not None else pet.get("avatar")
+    clean_avatar = str(raw_avatar).strip() if isinstance(raw_avatar, str) and raw_avatar.strip() else None
+    pet["avatarUrl"] = clean_avatar
+    pet["avatar"] = clean_avatar
+
+    pet["lockedByMaster"] = bool(pet.get("lockedByMaster", False))
+    raw_owner_char_id = str(pet.get("ownerCharId") or "").strip()
+    valid_char_ids = {
+        str(c.get("id"))
+        for c in ((state_obj or {}).get("characters") or [])
+        if isinstance(c, dict) and c.get("id") and not c.get("isEnemy")
+    }
+    if pet["lockedByMaster"] or not raw_owner_char_id or raw_owner_char_id not in valid_char_ids:
+        pet["ownerCharId"] = None
+    else:
+        pet["ownerCharId"] = raw_owner_char_id
+
+    pet["baseMaxHp"] = max(1, int(pet.get("baseMaxHp", pet.get("maxHp", 60))))
+    pet["baseMaxArmor"] = max(0, int(pet.get("baseMaxArmor", pet.get("maxArmor", 0))))
+    pet["baseMaxMana"] = max(0, int(pet.get("baseMaxMana", pet.get("maxMana", 50))))
+    pet["baseMaxPa"] = max(0, int(pet.get("baseMaxPa", pet.get("maxPa", 2))))
+    raw_regen = pet.get("baseRegen", pet.get("manaRegen", pet.get("regen", 15)))
+    base_regen_f = float(raw_regen if raw_regen is not None else 15.0)
+    pet["baseRegen"] = int(base_regen_f) if base_regen_f.is_integer() else round(base_regen_f, 2)
+    pet["baseAttack"] = int(pet.get("baseAttack", pet.get("attack", 0)))
+    pet["baseArcana"] = int(pet.get("baseArcana", pet.get("arcana", 0)))
+    pet["baseDefense"] = int(pet.get("baseDefense", pet.get("defense", 0)))
+    pet["baseSantidade"] = int(pet.get("baseSantidade", pet.get("santidade", 0)))
+    pet["resistancePercent"] = float(pet.get("resistancePercent", 0))
+    pet["damageReductionPercent"] = float(pet.get("damageReductionPercent", 0))
+
+    raw_attrs = pet.get("attributes") or {}
+    pet["attributes"] = {k: max(1, int(raw_attrs.get(k, 8))) for k in CANONICAL_ATTRIBUTES}
+
+    raw_res = pet.get("resistances") or {}
+    norm_res: Dict[str, Dict[str, int]] = {}
+    for res_name in STATUS_RESISTANCE_TYPES:
+        r_item = raw_res.get(res_name) or {}
+        r_max = max(0, int(r_item.get("baseMax", r_item.get("max", 100))))
+        r_cur = max(0, min(r_max, int(r_item.get("current", 0))))
+        norm_res[res_name] = {"current": r_cur, "max": r_max, "baseMax": r_max}
+    pet["resistances"] = norm_res
+
+    raw_elem = pet.get("elementalResistances") or {}
+    norm_elem: Dict[str, float] = {}
+    for ek in ELEMENTAL_RESISTANCE_TYPES:
+        val_raw = raw_elem.get(ek)
+        if val_raw is None:
+            for k, v in raw_elem.items():
+                if str(k).upper().replace("Í", "I").replace("É", "E") == ek:
+                    val_raw = v
+                    break
+        val_f = float(val_raw or 0)
+        norm_elem[ek] = int(val_f) if val_f.is_integer() else round(val_f, 1)
+    pet["elementalResistances"] = norm_elem
+
+    pet["notes"] = str(pet.get("notes") or "").strip()
+    raw_notes = pet.get("notesPages")
+    pet["notesPages"] = [p for p in raw_notes if isinstance(p, dict)] if isinstance(raw_notes, list) else []
+
+    raw_bn = pet.get("buffsNerfs")
+    pet["buffsNerfs"] = [b for b in raw_bn if isinstance(b, dict)] if isinstance(raw_bn, list) else []
+
+    pet["passives"] = _normalize_pet_skill_list(pet.get("passives"), "PASSIVA")
+    pet["actives"] = _normalize_pet_skill_list(pet.get("actives"), "ATIVA")
+    pet["supremes"] = _normalize_pet_skill_list(pet.get("supremes"), "SUPREMA")
+
+    compute_pet_derived_stats(pet, state_obj)
+
+    pet["armor"] = max(0, int(pet.get("armor", pet["maxArmor"])))
+    pet["mana"] = max(0, int(pet.get("mana", pet["maxMana"])))
+    pet["pa"] = max(0, int(pet.get("pa", pet["maxPa"])))
+    pet["isDead"] = bool(pet.get("isDead", False)) or pet["hp"] == 0
+    if pet["isDead"]:
+        pet["hp"] = 0
+        pet["pa"] = 0
+
+    raw_init = pet.get("initial")
+    if isinstance(raw_init, dict):
+        init_res_raw = raw_init.get("resistances") or {}
+        init_res: Dict[str, Dict[str, int]] = {}
+        for res_name in STATUS_RESISTANCE_TYPES:
+            ir_item = init_res_raw.get(res_name) or norm_res[res_name]
+            ir_max = max(0, int(ir_item.get("max", norm_res[res_name]["baseMax"])))
+            init_res[res_name] = {"current": 0, "max": ir_max}
+        pet["initial"] = {
+            "hp": max(0, int(raw_init.get("hp", pet["baseMaxHp"]))),
+            "maxHp": max(1, int(raw_init.get("maxHp", pet["baseMaxHp"]))),
+            "armor": max(0, int(raw_init.get("armor", pet["baseMaxArmor"]))),
+            "maxArmor": max(0, int(raw_init.get("maxArmor", pet["baseMaxArmor"]))),
+            "mana": max(0, int(raw_init.get("mana", pet["baseMaxMana"]))),
+            "maxMana": max(0, int(raw_init.get("maxMana", pet["baseMaxMana"]))),
+            "pa": max(0, int(raw_init.get("pa", pet["baseMaxPa"]))),
+            "maxPa": max(0, int(raw_init.get("maxPa", pet["baseMaxPa"]))),
+            "manaRegen": raw_init.get("manaRegen", raw_init.get("regen", pet["baseRegen"])),
+            "defense": int(raw_init.get("defense", pet["baseDefense"])),
+            "attack": int(raw_init.get("attack", pet["baseAttack"])),
+            "arcana": int(raw_init.get("arcana", pet["baseArcana"])),
+            "santidade": int(raw_init.get("santidade", pet["baseSantidade"])),
+            "elementalResistances": copy.deepcopy(norm_elem),
+            "resistances": init_res,
+        }
+    else:
+        pet["initial"] = {
+            "hp": pet["baseMaxHp"],
+            "maxHp": pet["baseMaxHp"],
+            "armor": pet["baseMaxArmor"],
+            "maxArmor": pet["baseMaxArmor"],
+            "mana": pet["baseMaxMana"],
+            "maxMana": pet["baseMaxMana"],
+            "pa": pet["baseMaxPa"],
+            "maxPa": pet["baseMaxPa"],
+            "manaRegen": pet["baseRegen"],
+            "defense": pet["baseDefense"],
+            "attack": pet["baseAttack"],
+            "arcana": pet["baseArcana"],
+            "santidade": pet["baseSantidade"],
+            "elementalResistances": copy.deepcopy(norm_elem),
+            "resistances": {
+                res_name: {"current": 0, "max": norm_res[res_name]["baseMax"]}
+                for res_name in STATUS_RESISTANCE_TYPES
+            },
+        }
+
+    return pet
+
+
 def normalize_members_list(raw_members: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Garante que:
@@ -1736,11 +1908,12 @@ class StateManager:
                 "skillTrees": self.state.get("skillTrees", []),
                 "classes": self.state.get("classes", []),
                 "races": self.state.get("races", []),
+                "pets": self.state.get("pets", []),
             }
         )
 
     def _restore_core(self, snap: Dict[str, Any]) -> None:
-        for key in ("room", "members", "characters", "itemsCatalog", "npcs", "escrowSales", "purchaseProposals", "battle", "quests", "bestiary", "customPermissionPresets", "skillTrees", "classes", "races"):
+        for key in ("room", "members", "characters", "itemsCatalog", "npcs", "escrowSales", "purchaseProposals", "battle", "quests", "bestiary", "customPermissionPresets", "skillTrees", "classes", "races", "pets"):
             if key in snap:
                 self.state[key] = copy.deepcopy(snap[key])
         self._recalculate_all()
@@ -1768,10 +1941,31 @@ class StateManager:
             elif it.get("id") == "item_pocao_mana" and "turnos" in str(it.get("descricao", "")):
                 it["descricao"] = "Consumível: regenera +20% de Mana ao usar."
                 it["effects"] = [{"targetStat": "REGEN_MANA", "modifierType": "PERCENT", "value": 20, "durationTurns": None}]
-        chars = self.state.get("characters") or []
+        chars = [
+            c for c in (self.state.get("characters") or [])
+            if isinstance(c, dict) and not bool(c.get("isPet", False))
+        ]
         self.state["characters"] = [
             normalize_character(c, catalog, room, skill_trees, classes_catalog, races_catalog) for c in chars
         ]
+
+        raw_pets = self.state.get("pets") if isinstance(self.state.get("pets"), list) else []
+        norm_pets: List[Dict[str, Any]] = []
+        used_pet_owner_ids: set[str] = set()
+        for raw_p in raw_pets:
+            if not isinstance(raw_p, dict):
+                continue
+            p_copy = copy.deepcopy(raw_p)
+            cand_owner = str(p_copy.get("ownerCharId") or "").strip()
+            if p_copy.get("lockedByMaster") or (cand_owner and cand_owner in used_pet_owner_ids):
+                p_copy["ownerCharId"] = None
+            norm_p = normalize_pet(p_copy, self.state)
+            if norm_p.get("ownerCharId"):
+                used_pet_owner_ids.add(str(norm_p["ownerCharId"]))
+            norm_pets.append(norm_p)
+        self.state["pets"] = norm_pets
+        pet_ids_set = {str(p["id"]) for p in norm_pets if p.get("id")}
+
         for b in self.state.get("bestiary") or []:
             if isinstance(b, dict):
                 b["turnsPerRound"] = max(1, int(b.get("turnsPerRound", 1)))
@@ -1792,11 +1986,31 @@ class StateManager:
 
         battle = self.state.get("battle") or {}
         chars_by_id = {c["id"]: c for c in self.state["characters"]}
-        for p in battle.get("participantsOrder") or []:
-            if not p.get("isMaster") and p.get("id") in chars_by_id:
-                c_obj = chars_by_id[p["id"]]
-                p["name"] = c_obj["name"]
-                p["isDead"] = bool(c_obj.get("isDead", False))
+        if isinstance(battle.get("orderIds"), list):
+            battle["orderIds"] = [
+                oid for oid in battle["orderIds"]
+                if str(oid) not in pet_ids_set and (str(oid) == "MESTRE" or str(oid) in chars_by_id)
+            ]
+        if isinstance(battle.get("turnOrder"), list):
+            battle["turnOrder"] = [
+                entry for entry in battle["turnOrder"]
+                if (
+                    (isinstance(entry, dict) and not entry.get("isPet") and str(entry.get("id") or "") not in pet_ids_set)
+                    or (isinstance(entry, str) and entry not in pet_ids_set)
+                )
+            ]
+        if isinstance(battle.get("participantsOrder"), list):
+            battle["participantsOrder"] = [
+                p for p in battle["participantsOrder"]
+                if isinstance(p, dict)
+                and not p.get("isPet")
+                and str(p.get("id") or "") not in pet_ids_set
+            ]
+            for p in battle["participantsOrder"]:
+                if not p.get("isMaster") and p.get("id") in chars_by_id:
+                    c_obj = chars_by_id[p["id"]]
+                    p["name"] = c_obj["name"]
+                    p["isDead"] = bool(c_obj.get("isDead", False))
 
         reconcile_table_state(self.state)
 
@@ -1921,6 +2135,8 @@ class StateManager:
             loaded["classes"] = copy.deepcopy(default_state["classes"])
         if not isinstance(loaded.get("races"), list) or len(loaded.get("races") or []) == 0:
             loaded["races"] = copy.deepcopy(default_state["races"])
+        if not isinstance(loaded.get("pets"), list):
+            loaded["pets"] = copy.deepcopy(default_state["pets"])
         loaded["auditLog"] = [
             entry
             for entry in (loaded.get("auditLog") or [])
@@ -2072,6 +2288,7 @@ class StateManager:
             "skillTrees": self.state.get("skillTrees", []),
             "classes": self.state.get("classes", []),
             "races": self.state.get("races", []),
+            "pets": self.state.get("pets", []),
             "table": get_public_table_payload(self.state.get("table") or {}),
             "auditLog": self.state["auditLog"],
             "network": {
@@ -2356,6 +2573,7 @@ class StateManager:
     ) -> Dict[str, Any]:
         async with self.lock:
             old_chars = copy.deepcopy(self.state.get("characters") or [])
+            old_pets = copy.deepcopy(self.state.get("pets") or [])
 
             if record_history:
                 self.undo_stack.append(self._snapshot_core())
@@ -2363,7 +2581,7 @@ class StateManager:
                     self.undo_stack = self.undo_stack[-HISTORY_LIMIT:]
                 self.redo_stack.clear()
 
-            for key in ("room", "members", "characters", "itemsCatalog", "npcs", "escrowSales", "purchaseProposals", "battle", "quests", "bestiary", "customPermissionPresets", "skillTrees", "classes", "races"):
+            for key in ("room", "members", "characters", "itemsCatalog", "npcs", "escrowSales", "purchaseProposals", "battle", "quests", "bestiary", "customPermissionPresets", "skillTrees", "classes", "races", "pets"):
                 if key in data and data[key] is not None:
                     self.state[key] = data[key]
 
@@ -2377,7 +2595,10 @@ class StateManager:
                 )
 
             self._recalculate_all()
-            detected_toasts = detect_max_resistance_toasts(old_chars, self.state["characters"])
+            detected_toasts = (
+                detect_max_resistance_toasts(old_chars, self.state["characters"])
+                + detect_max_resistance_toasts(old_pets, self.state.get("pets") or [])
+            )
 
             merged_toasts: List[str] = []
             for t in (client_toasts or []) + detected_toasts:
@@ -2412,6 +2633,289 @@ class StateManager:
             self.add_audit_entry("Mestre", "REDO", "Campanha", "Refez a alteração de estado (Redo).")
             self._schedule_debounced_save()
             return self.get_sync_payload()
+
+    def _push_history_locked(self) -> None:
+        self.undo_stack.append(self._snapshot_core())
+        if len(self.undo_stack) > HISTORY_LIMIT:
+            self.undo_stack = self.undo_stack[-HISTORY_LIMIT:]
+        self.redo_stack.clear()
+
+    def _resolve_actor_owned_char_ids(
+        self,
+        member_id: str,
+        canonical_ip: str,
+        member_obj: Optional[Dict[str, Any]],
+    ) -> List[str]:
+        owned: List[str] = []
+        linked_cid = str((member_obj or {}).get("characterId") or "").strip()
+        chars = self.state.get("characters") or []
+        if linked_cid:
+            for c in chars:
+                if isinstance(c, dict) and not c.get("isEnemy") and str(c.get("id")) == linked_cid:
+                    owned.append(linked_cid)
+                    break
+        for c in chars:
+            if not isinstance(c, dict) or c.get("isEnemy"):
+                continue
+            cid = str(c.get("id") or "")
+            if not cid or cid in owned:
+                continue
+            if str(c.get("ownerMemberId") or "") == member_id or str(c.get("ownerIp") or "") == canonical_ip:
+                owned.append(cid)
+        return owned
+
+    async def create_pet(
+        self,
+        pet_payload: Dict[str, Any],
+        actor_name: str = "Mestre",
+    ) -> Dict[str, Any]:
+        async with self.lock:
+            self._push_history_locked()
+            raw_pet = copy.deepcopy(pet_payload or {})
+            raw_pet.pop("id", None) if not str(raw_pet.get("id") or "").strip() else None
+            if bool(raw_pet.get("lockedByMaster", False)):
+                raw_pet["ownerCharId"] = None
+            new_pet = normalize_pet(raw_pet, self.state)
+            new_pet["hp"] = new_pet["maxHp"]
+            new_pet["armor"] = new_pet["maxArmor"]
+            new_pet["mana"] = new_pet["maxMana"]
+            new_pet["pa"] = new_pet["maxPa"]
+            new_pet["_lastComputedMaxHp"] = new_pet["maxHp"]
+            pets_list = self.state.setdefault("pets", [])
+            if new_pet.get("ownerCharId"):
+                for other_p in pets_list:
+                    if isinstance(other_p, dict) and other_p.get("ownerCharId") == new_pet["ownerCharId"]:
+                        other_p["ownerCharId"] = None
+            pets_list.append(new_pet)
+            self._recalculate_all()
+            self.add_audit_entry(
+                actor_name=actor_name,
+                action_type="PET_CREATE",
+                target_entity=f"Pet: {new_pet['name']}",
+                summary=f"Cadastrou o pet '{new_pet['name']}'"
+                + (" (bloqueado pelo Mestre)." if new_pet.get("lockedByMaster") else "."),
+            )
+            self._schedule_debounced_save()
+            return {"ok": True, "pet": copy.deepcopy(new_pet), "sync": self.get_sync_payload()}
+
+    async def update_pet(
+        self,
+        pet_id: str,
+        pet_payload: Dict[str, Any],
+        actor_name: str = "Mestre",
+    ) -> Dict[str, Any]:
+        async with self.lock:
+            pets_list = self.state.setdefault("pets", [])
+            idx = next(
+                (i for i, p in enumerate(pets_list) if isinstance(p, dict) and str(p.get("id")) == pet_id),
+                -1,
+            )
+            if idx < 0:
+                return {"ok": False, "code": "NOT_FOUND", "message": "Pet não encontrado."}
+            self._push_history_locked()
+            existing = copy.deepcopy(pets_list[idx])
+            prev_owner = existing.get("ownerCharId")
+            merged = copy.deepcopy(existing)
+            for k, v in (pet_payload or {}).items():
+                if k == "id":
+                    continue
+                merged[k] = copy.deepcopy(v)
+            merged["id"] = pet_id
+            auto_unlinked = False
+            if bool(merged.get("lockedByMaster", False)):
+                if merged.get("ownerCharId"):
+                    auto_unlinked = True
+                merged["ownerCharId"] = None
+            elif merged.get("ownerCharId"):
+                for j, other_p in enumerate(pets_list):
+                    if j != idx and isinstance(other_p, dict) and other_p.get("ownerCharId") == merged["ownerCharId"]:
+                        other_p["ownerCharId"] = None
+            pets_list[idx] = merged
+            self._recalculate_all()
+            updated_pet = next((p for p in self.state["pets"] if p.get("id") == pet_id), merged)
+            summary = f"Atualizou a ficha do pet '{updated_pet['name']}'"
+            if auto_unlinked and prev_owner:
+                summary += " e desvinculou automaticamente ao ativar o bloqueio pelo Mestre."
+            else:
+                summary += "."
+            self.add_audit_entry(
+                actor_name=actor_name,
+                action_type="PET_UPDATE",
+                target_entity=f"Pet: {updated_pet['name']}",
+                summary=summary,
+            )
+            self._schedule_debounced_save()
+            return {"ok": True, "pet": copy.deepcopy(updated_pet), "sync": self.get_sync_payload()}
+
+    async def delete_pet(
+        self,
+        pet_id: str,
+        actor_name: str = "Mestre",
+    ) -> Dict[str, Any]:
+        async with self.lock:
+            pets_list = self.state.setdefault("pets", [])
+            target = next((p for p in pets_list if isinstance(p, dict) and str(p.get("id")) == pet_id), None)
+            if target is None:
+                return {"ok": False, "code": "NOT_FOUND", "message": "Pet não encontrado."}
+            self._push_history_locked()
+            pet_name = str(target.get("name") or "Pet")
+            self.state["pets"] = [p for p in pets_list if not (isinstance(p, dict) and str(p.get("id")) == pet_id)]
+            self._recalculate_all()
+            self.add_audit_entry(
+                actor_name=actor_name,
+                action_type="PET_DELETE",
+                target_entity=f"Pet: {pet_name}",
+                summary=f"Removeu o pet '{pet_name}' da campanha.",
+            )
+            self._schedule_debounced_save()
+            return {"ok": True, "petId": pet_id, "sync": self.get_sync_payload()}
+
+    async def link_pet(
+        self,
+        pet_id: str,
+        requested_char_id: Optional[str],
+        is_master: bool,
+        member_id: str,
+        canonical_ip: str,
+        member_obj: Optional[Dict[str, Any]],
+        actor_name: str,
+    ) -> Dict[str, Any]:
+        async with self.lock:
+            pets_list = self.state.setdefault("pets", [])
+            pet = next((p for p in pets_list if isinstance(p, dict) and str(p.get("id")) == pet_id), None)
+            if pet is None:
+                return {"ok": False, "code": "NOT_FOUND", "message": "Pet não encontrado."}
+            if bool(pet.get("lockedByMaster", False)):
+                return {
+                    "ok": False,
+                    "code": "PET_LOCKED_BY_MASTER",
+                    "message": "Uso bloqueado pelo Mestre: este Pet não pode ser vinculado.",
+                }
+            if pet.get("ownerCharId"):
+                return {
+                    "ok": False,
+                    "code": "PET_ALREADY_IN_USE",
+                    "message": "Este Pet já está vinculado a um personagem.",
+                }
+
+            chars = [
+                c for c in (self.state.get("characters") or [])
+                if isinstance(c, dict) and not c.get("isEnemy")
+            ]
+            owned_ids = self._resolve_actor_owned_char_ids(member_id, canonical_ip, member_obj)
+            req_cid = str(requested_char_id or "").strip()
+
+            target_char: Optional[Dict[str, Any]] = None
+            if req_cid:
+                cand = next((c for c in chars if str(c.get("id")) == req_cid), None)
+                if cand is not None and (is_master or req_cid in owned_ids):
+                    target_char = cand
+                elif cand is not None and not is_master:
+                    return {
+                        "ok": False,
+                        "code": "CHAR_NOT_OWNED",
+                        "message": "Você só pode vincular Pets ao seu próprio personagem.",
+                    }
+            if target_char is None and owned_ids:
+                target_char = next((c for c in chars if str(c.get("id")) == owned_ids[0]), None)
+
+            if target_char is None:
+                return {
+                    "ok": False,
+                    "code": "NO_CHARACTER",
+                    "message": "Nenhum personagem disponível para vincular este Pet.",
+                }
+
+            target_cid = str(target_char["id"])
+            self._push_history_locked()
+
+            # Desvincula automaticamente qualquer outro Pet que já estivesse vinculado a este personagem ou aos personagens do solicitante
+            chars_to_clear = {target_cid}
+            if not is_master:
+                chars_to_clear.update(owned_ids)
+            for other_p in pets_list:
+                if (
+                    isinstance(other_p, dict)
+                    and str(other_p.get("id")) != pet_id
+                    and str(other_p.get("ownerCharId") or "") in chars_to_clear
+                ):
+                    other_p["ownerCharId"] = None
+
+            pet["ownerCharId"] = target_cid
+            self._recalculate_all()
+            updated_pet = next((p for p in self.state["pets"] if p.get("id") == pet_id), pet)
+            self.add_audit_entry(
+                actor_name=actor_name,
+                action_type="PET_LINK",
+                target_entity=f"Pet: {updated_pet['name']}",
+                summary=f"Vinculou o pet '{updated_pet['name']}' ao personagem '{target_char['name']}' (Nível {target_char.get('level', 1)}).",
+            )
+            self._schedule_debounced_save()
+            return {"ok": True, "pet": copy.deepcopy(updated_pet), "sync": self.get_sync_payload()}
+
+    async def unlink_pet(
+        self,
+        pet_id: str,
+        is_master: bool,
+        member_id: str,
+        canonical_ip: str,
+        member_obj: Optional[Dict[str, Any]],
+        actor_name: str,
+        force_by_master: bool = False,
+    ) -> Dict[str, Any]:
+        async with self.lock:
+            pets_list = self.state.setdefault("pets", [])
+            pet = next((p for p in pets_list if isinstance(p, dict) and str(p.get("id")) == pet_id), None)
+            if pet is None:
+                return {"ok": False, "code": "NOT_FOUND", "message": "Pet não encontrado."}
+
+            cur_owner_id = str(pet.get("ownerCharId") or "").strip()
+            if not cur_owner_id:
+                return {"ok": False, "code": "NOT_LINKED", "message": "Este Pet já está livre."}
+
+            if force_by_master:
+                if not is_master:
+                    return {
+                        "ok": False,
+                        "code": "FORBIDDEN",
+                        "message": "Apenas o Mestre pode forçar o desvínculo de um Pet.",
+                    }
+            else:
+                owned_ids = self._resolve_actor_owned_char_ids(member_id, canonical_ip, member_obj)
+                if not is_master and cur_owner_id not in owned_ids:
+                    return {
+                        "ok": False,
+                        "code": "FORBIDDEN",
+                        "message": "Apenas o dono do personagem vinculado pode deixar este Pet.",
+                    }
+
+            owner_char = next(
+                (c for c in (self.state.get("characters") or []) if isinstance(c, dict) and str(c.get("id")) == cur_owner_id),
+                None,
+            )
+            owner_char_name = str(owner_char.get("name") if owner_char else cur_owner_id)
+
+            self._push_history_locked()
+            pet["ownerCharId"] = None
+            self._recalculate_all()
+            updated_pet = next((p for p in self.state["pets"] if p.get("id") == pet_id), pet)
+
+            if force_by_master:
+                self.add_audit_entry(
+                    actor_name=actor_name,
+                    action_type="PET_FORCE_UNLINK",
+                    target_entity=f"Pet: {updated_pet['name']}",
+                    summary=f"Mestre forçou o desvínculo do pet '{updated_pet['name']}' (estava com '{owner_char_name}').",
+                )
+            else:
+                self.add_audit_entry(
+                    actor_name=actor_name,
+                    action_type="PET_UNLINK",
+                    target_entity=f"Pet: {updated_pet['name']}",
+                    summary=f"Desvinculou o pet '{updated_pet['name']}' de '{owner_char_name}'.",
+                )
+            self._schedule_debounced_save()
+            return {"ok": True, "pet": copy.deepcopy(updated_pet), "sync": self.get_sync_payload()}
 
 
 class ConnectionManager:
@@ -2501,7 +3005,7 @@ async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="CMrpg Server",
     description="Sistema de Gestão de RPG Local via Radmin VPN.",
-    version="1.17.7",
+    version="1.19.0",
     lifespan=lifespan,
 )
 
@@ -2662,6 +3166,9 @@ async def upload_image(request: Request) -> JSONResponse:
     if raw_cat in ("inimigos", "inimigo", "enemy", "enemies", "bestiary", "fichas/inimigos"):
         rel_folder = "fichas/inimigos"
         prefix = "char"
+    elif raw_cat in ("pets", "pet", "fichas/pets"):
+        rel_folder = "fichas/pets"
+        prefix = "pet"
     elif (
         raw_cat in ("itens", "item", "catalog", "catalogo")
         or raw_cat.startswith("itens/")
@@ -2930,6 +3437,92 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     payload["table_view"] = saved_view
                 await websocket.send_json(payload)
 
+            elif msg_type in ("PET_CREATE", "PET_UPDATE", "PET_DELETE", "PET_LINK", "PET_UNLINK", "PET_FORCE_UNLINK"):
+                actor_display = (
+                    str((member_obj or {}).get("nickname") or "").strip()
+                    or str((member_obj or {}).get("name") or "").strip()
+                    or ("Mestre" if is_master_role else f"Jogador ({canonical_ip})")
+                )
+                pet_id_arg = str(
+                    data.get("petId")
+                    or data.get("id")
+                    or ((data.get("pet") or {}).get("id") if isinstance(data.get("pet"), dict) else "")
+                    or ""
+                ).strip()
+
+                if msg_type in ("PET_CREATE", "PET_UPDATE", "PET_DELETE"):
+                    if not is_master_role:
+                        await websocket.send_json(
+                            {
+                                "type": "pet_error",
+                                "code": "FORBIDDEN",
+                                "message": "Apenas o Mestre pode cadastrar, editar ou remover Pets.",
+                            }
+                        )
+                        continue
+                    if msg_type == "PET_CREATE":
+                        pet_body = data.get("pet") if isinstance(data.get("pet"), dict) else data
+                        res_pet = await state_manager.create_pet(pet_body, actor_name=actor_display)
+                    elif msg_type == "PET_UPDATE":
+                        pet_body = data.get("pet") if isinstance(data.get("pet"), dict) else data
+                        res_pet = await state_manager.update_pet(pet_id_arg, pet_body, actor_name=actor_display)
+                    else:
+                        res_pet = await state_manager.delete_pet(pet_id_arg, actor_name=actor_display)
+
+                    if res_pet.get("ok"):
+                        await ws_manager.broadcast(res_pet["sync"])
+                    else:
+                        await websocket.send_json(
+                            {
+                                "type": "pet_error",
+                                "code": res_pet.get("code", "PET_ERROR"),
+                                "message": res_pet.get("message", "Falha ao processar ação do Pet."),
+                            }
+                        )
+
+                elif msg_type == "PET_LINK":
+                    req_char_id = str(data.get("charId") or data.get("characterId") or "").strip() or None
+                    res_pet = await state_manager.link_pet(
+                        pet_id=pet_id_arg,
+                        requested_char_id=req_char_id,
+                        is_master=is_master_role,
+                        member_id=member_id,
+                        canonical_ip=canonical_ip,
+                        member_obj=member_obj,
+                        actor_name=actor_display,
+                    )
+                    if res_pet.get("ok"):
+                        await ws_manager.broadcast(res_pet["sync"])
+                    else:
+                        await websocket.send_json(
+                            {
+                                "type": "pet_error",
+                                "code": res_pet.get("code", "PET_LINK_DENIED"),
+                                "message": res_pet.get("message", "Não foi possível vincular este Pet."),
+                            }
+                        )
+
+                elif msg_type in ("PET_UNLINK", "PET_FORCE_UNLINK"):
+                    res_pet = await state_manager.unlink_pet(
+                        pet_id=pet_id_arg,
+                        is_master=is_master_role,
+                        member_id=member_id,
+                        canonical_ip=canonical_ip,
+                        member_obj=member_obj,
+                        actor_name=actor_display,
+                        force_by_master=(msg_type == "PET_FORCE_UNLINK"),
+                    )
+                    if res_pet.get("ok"):
+                        await ws_manager.broadcast(res_pet["sync"])
+                    else:
+                        await websocket.send_json(
+                            {
+                                "type": "pet_error",
+                                "code": res_pet.get("code", "PET_UNLINK_DENIED"),
+                                "message": res_pet.get("message", "Não foi possível desvincular este Pet."),
+                            }
+                        )
+
             elif msg_type == "update_state":
                 record_history = bool(data.get("record_history", True))
                 client_toasts = data.get("toasts") if isinstance(data.get("toasts"), list) else []
@@ -2987,6 +3580,66 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     if not can_manage_battle and isinstance(data.get("battle"), dict):
                         cur_battle = state_manager.state.get("battle") or {}
                         data["battle"]["isActive"] = bool(cur_battle.get("isActive", False))
+
+                    if "pets" in data:
+                        old_pets_list = state_manager.state.get("pets") or []
+                        old_pets_by_id = {
+                            str(p["id"]): p
+                            for p in old_pets_list
+                            if isinstance(p, dict) and p.get("id")
+                        }
+                        incoming_pets_by_id = {
+                            str(p["id"]): p
+                            for p in (data.get("pets") or [])
+                            if isinstance(p, dict) and p.get("id")
+                        }
+                        owned_char_ids = set(
+                            state_manager._resolve_actor_owned_char_ids(member_id, canonical_ip, member_obj)
+                        )
+                        can_edit_any_pet = bool(perms.get("char_edit_others", False))
+                        sanitized_pets: List[Dict[str, Any]] = []
+                        for pid, old_p in old_pets_by_id.items():
+                            safe_p = copy.deepcopy(old_p)
+                            inc_p = incoming_pets_by_id.get(pid)
+                            if isinstance(inc_p, dict):
+                                old_owner = str(old_p.get("ownerCharId") or "").strip()
+                                inc_owner = str(inc_p.get("ownerCharId") or "").strip()
+                                # Permite ajuste rápido apenas no Pet vinculado ao jogador (ou com permissão char_edit_others)
+                                if (old_owner and old_owner in owned_char_ids) or can_edit_any_pet:
+                                    for vital_k in (
+                                        "hp",
+                                        "armor",
+                                        "mana",
+                                        "pa",
+                                        "isDead",
+                                        "notes",
+                                        "notesPages",
+                                        "buffsNerfs",
+                                        "resistances",
+                                        "_allowHpOverflow",
+                                    ):
+                                        if vital_k in inc_p:
+                                            safe_p[vital_k] = copy.deepcopy(inc_p[vital_k])
+                                    for sk_key in ("passives", "actives", "supremes"):
+                                        if isinstance(inc_p.get(sk_key), list) and isinstance(safe_p.get(sk_key), list):
+                                            inc_enabled_map = {
+                                                str(s.get("id")): (s.get("enabled") is not False)
+                                                for s in inc_p[sk_key]
+                                                if isinstance(s, dict) and s.get("id")
+                                            }
+                                            for s_obj in safe_p[sk_key]:
+                                                sid = str(s_obj.get("id") or "")
+                                                if sid in inc_enabled_map:
+                                                    s_obj["enabled"] = inc_enabled_map[sid]
+                                # Regras estritas de vínculo em update_state:
+                                if bool(old_p.get("lockedByMaster", False)):
+                                    safe_p["ownerCharId"] = None
+                                elif old_owner and old_owner in owned_char_ids and not inc_owner:
+                                    safe_p["ownerCharId"] = None
+                                elif not old_owner and inc_owner and inc_owner in owned_char_ids:
+                                    safe_p["ownerCharId"] = inc_owner
+                            sanitized_pets.append(safe_p)
+                        data["pets"] = sanitized_pets
 
                 incoming_battle = data.get("battle")
                 if isinstance(incoming_battle, dict) and incoming_battle.get("isActive"):

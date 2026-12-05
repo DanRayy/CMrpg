@@ -507,7 +507,14 @@
     skillTrees: [],
     classes: [],
     races: [],
+    pets: [],
     table: null,
+
+    // Pets & Battle Filter UI state
+    petsSearchQuery: '',
+    fichasOnlyInBattle: false,
+    activePetSheetId: null,
+    editingPetId: null,
 
     // Skill Trees, Classes & Races UI state
     activeSkillTreeId: null,
@@ -647,7 +654,21 @@
       char.skillPoints = Math.max(0, Number(char.skillPoints || 0)) + 2;
       char.xpNext = calculateXpRequiredForLevel(char.level, mode);
     }
+    if (levelsGained > 0 && Array.isArray(state.pets)) {
+      recalculateAllPets(state);
+    }
     return levelsGained;
+  }
+
+  function roundHalfToEven(val) {
+    const n = Number(val || 0);
+    if (!Number.isFinite(n)) return 0;
+    const floor = Math.floor(n);
+    const diff = n - floor;
+    if (Math.abs(diff - 0.5) < 1e-9) {
+      return floor % 2 === 0 ? floor : floor + 1;
+    }
+    return Math.round(n);
   }
 
   /**
@@ -1165,6 +1186,279 @@
     }
 
     return char;
+  }
+
+  function recalculatePetDerived(pet, st = state) {
+    if (!pet || typeof pet !== 'object') return pet;
+    pet.isPet = true;
+    pet.lockedByMaster = Boolean(pet.lockedByMaster);
+    pet.name = String(pet.name || 'Pet Sem Nome').trim() || 'Pet Sem Nome';
+    pet.species = String(pet.species || '').trim();
+    const cleanAvatar = String(pet.avatarUrl || pet.avatar || '').trim() || null;
+    pet.avatarUrl = cleanAvatar;
+    pet.avatar = cleanAvatar;
+    pet.image = String(pet.image || '').trim() || null;
+
+    const charsList = Array.isArray(st?.characters) ? st.characters : [];
+    const rawOwnerId = String(pet.ownerCharId || '').trim();
+    const ownerChar =
+      !pet.lockedByMaster && rawOwnerId
+        ? charsList.find((c) => c && !c.isEnemy && !c.isPet && String(c.id) === rawOwnerId) || null
+        : null;
+
+    if (!ownerChar) {
+      pet.ownerCharId = null;
+    } else {
+      pet.ownerCharId = String(ownerChar.id);
+    }
+
+    const ownerLevel = ownerChar ? Math.max(1, Math.round(Number(ownerChar.level || 1))) : 0;
+    const growthBonus = ownerChar
+      ? {
+          hp: roundHalfToEven(2.2 * ownerLevel),
+          attack: roundHalfToEven(0.5 * ownerLevel),
+          arcana: roundHalfToEven(3.4 * ownerLevel),
+          defense: roundHalfToEven(0.8 * ownerLevel),
+        }
+      : { hp: 0, attack: 0, arcana: 0, defense: 0 };
+
+    const flatMods = {};
+    const pctMods = {};
+    for (const opt of EFFECT_TARGET_OPTIONS) {
+      flatMods[opt.value] = 0;
+      pctMods[opt.value] = 0;
+    }
+
+    const applyModEffectObj = (effObj) => {
+      if (!effObj || typeof effObj !== 'object') return;
+      let tStat = effObj.targetStat || effObj.stat;
+      if (tStat === 'RESISTENCIA_GERAL') tStat = 'RES_GERAL';
+      else if (tStat === 'ACUMULOS_GERAIS') tStat = 'ACUMULO_GERAL';
+      if (!tStat || !(tStat in flatMods)) return;
+      const val = Number(effObj.value || 0);
+      if (!Number.isFinite(val) || val === 0) return;
+      const mType = String(effObj.modifierType || effObj.mode || 'FLAT').toUpperCase();
+      if (mType === 'PERCENT' || mType === 'PERCENTUAL' || mType === '%') {
+        pctMods[tStat] += val;
+      } else {
+        flatMods[tStat] += val;
+      }
+    };
+
+    if (!Array.isArray(pet.buffsNerfs)) pet.buffsNerfs = [];
+    for (const bn of pet.buffsNerfs) {
+      if (!bn || typeof bn !== 'object' || bn.enabled === false) continue;
+      if (!isBuffEffectPermanent(bn) && Number(bn.duration || 0) <= 0) continue;
+      for (const mod of bn.modifiers || []) {
+        applyModEffectObj(mod);
+      }
+      if (
+        bn.paModifier &&
+        !(bn.modifiers || []).some((m) => m && (m.targetStat || m.stat) === 'PA')
+      ) {
+        flatMods.PA += Number(bn.paModifier || 0);
+      }
+    }
+
+    for (const skKey of ['passives', 'actives', 'supremes']) {
+      if (!Array.isArray(pet[skKey])) pet[skKey] = [];
+      for (const sk of pet[skKey]) {
+        if (!sk || typeof sk !== 'object') continue;
+        if (sk.enabled === false) continue;
+        for (const eff of sk.effects || sk.modifiers || []) {
+          applyModEffectObj(eff);
+        }
+      }
+    }
+
+    pet.attributes = pet.attributes || {};
+    const effectiveAttributes = {};
+    for (const attr of CANONICAL_ATTRIBUTES) {
+      const base = Math.max(1, Number(pet.attributes[attr.key] ?? 8));
+      pet.attributes[attr.key] = base;
+      const eff = Math.max(1, computeStatWithModifiers(base, flatMods[attr.key], pctMods[attr.key]));
+      effectiveAttributes[attr.key] = {
+        base,
+        effective: eff,
+        modifier: getAttributeModifier(eff),
+        autoSuccessDc: getPassiveAutoSuccessDc(eff),
+      };
+    }
+
+    pet.elementalResistances = pet.elementalResistances || {};
+    const effectiveElementalResistances = {};
+    const resGeralBonus = Number(flatMods.RES_GERAL || 0) + Number(pctMods.RES_GERAL || 0);
+    for (const er of ELEMENTAL_RESISTANCE_TYPES) {
+      const rawEr = Number(pet.elementalResistances[er.key] ?? 0);
+      const baseEr = Number.isFinite(rawEr) ? Number(rawEr.toFixed(1)) : 0;
+      pet.elementalResistances[er.key] = baseEr;
+      const targetKey = `RES_${er.key}`;
+      const bonusEr = Number(flatMods[targetKey] || 0) + Number(pctMods[targetKey] || 0) + resGeralBonus;
+      effectiveElementalResistances[er.key] = Number((baseEr + bonusEr).toFixed(1));
+    }
+
+    const ACCUMULATION_STAT_MAP = {
+      Congelamento: 'ACUMULO_CONGELAMENTO',
+      Choque: 'ACUMULO_CHOQUE',
+      Sangramento: 'ACUMULO_SANGRAMENTO',
+      Chamas: 'ACUMULO_CHAMAS',
+      Veneno: 'ACUMULO_VENENO',
+      Atordoamento: 'ACUMULO_ATORDOAMENTO',
+      Cegueira: 'ACUMULO_CEGUEIRA',
+    };
+    const flatAcumGeral = Number(flatMods.ACUMULO_GERAL || 0);
+    const pctAcumGeral = Number(pctMods.ACUMULO_GERAL || 0);
+
+    pet.resistances = pet.resistances || {};
+    if (!pet.initial) pet.initial = {};
+    if (!pet.initial.resistances) pet.initial.resistances = {};
+    const effectiveResistances = {};
+    for (const r of RESISTANCE_TYPES) {
+      if (!pet.resistances[r.name]) {
+        pet.resistances[r.name] = { current: 0, max: 100 };
+      }
+      const curEntry = pet.resistances[r.name];
+      const baseMax = Number(
+        pet.initial.resistances[r.name]?.max ?? curEntry.baseMax ?? curEntry.max ?? 100
+      );
+      curEntry.baseMax = baseMax;
+      if (!pet.initial.resistances[r.name]) {
+        pet.initial.resistances[r.name] = { current: 0, max: baseMax };
+      }
+      const tStat = ACCUMULATION_STAT_MAP[r.name];
+      const indivFlat = tStat ? Number(flatMods[tStat] || 0) : 0;
+      const indivPct = tStat ? Number(pctMods[tStat] || 0) : 0;
+      const effMax = Math.max(1, computeStatWithModifiers(baseMax, flatAcumGeral + indivFlat, pctAcumGeral + indivPct));
+      curEntry.max = effMax;
+      curEntry.current = Math.max(0, Math.min(effMax, Number(curEntry.current || 0)));
+      effectiveResistances[r.name] = { current: curEntry.current, max: effMax, baseMax };
+    }
+
+    pet.baseMaxHp = Math.max(1, Number(pet.baseMaxHp ?? pet.maxHp ?? 60));
+    pet.baseMaxArmor = Math.max(0, Number(pet.baseMaxArmor ?? pet.maxArmor ?? 0));
+    pet.baseMaxMana = Math.max(0, Number(pet.baseMaxMana ?? pet.maxMana ?? 50));
+    pet.baseMaxPa = Math.max(0, Number(pet.baseMaxPa ?? pet.maxPa ?? 2));
+    pet.baseRegen = Number(pet.baseRegen ?? pet.manaRegen ?? pet.regen ?? 15);
+    pet.baseDefense = Number(pet.baseDefense ?? pet.defense ?? 0);
+    pet.baseAttack = Number(pet.baseAttack ?? pet.attack ?? 0);
+    pet.baseArcana = Number(pet.baseArcana ?? pet.arcana ?? 0);
+    pet.baseSantidade = Number(pet.baseSantidade ?? pet.santidade ?? 0);
+    pet.resistancePercent = Number(pet.resistancePercent ?? 0);
+    pet.damageReductionPercent = Number(pet.damageReductionPercent ?? 0);
+
+    const scaledBaseHp = pet.baseMaxHp + growthBonus.hp;
+    const scaledBaseAtk = pet.baseAttack + growthBonus.attack;
+    const scaledBaseArc = pet.baseArcana + growthBonus.arcana;
+    const scaledBaseDef = pet.baseDefense + growthBonus.defense;
+
+    const effMaxHp = Math.max(1, computeStatWithModifiers(scaledBaseHp, flatMods.VIDA, pctMods.VIDA));
+    const effMaxArmor = Math.max(0, computeStatWithModifiers(pet.baseMaxArmor, flatMods.ARMADURA, pctMods.ARMADURA));
+    const effMaxMana = Math.max(0, computeStatWithModifiers(pet.baseMaxMana, flatMods.MANA, pctMods.MANA));
+    const effMaxPa = Math.max(0, computeStatWithModifiers(pet.baseMaxPa, flatMods.PA, pctMods.PA));
+    const effRegen = Math.max(0, computeStatWithModifiers(pet.baseRegen, flatMods.REGEN_MANA, pctMods.REGEN_MANA));
+    const effRegenVida = Math.max(0, applyRounding(flatMods.REGEN_VIDA + effMaxHp * (pctMods.REGEN_VIDA / 100)));
+    const effRegenArmadura = Math.max(0, applyRounding(flatMods.REGEN_ARMADURA + effMaxArmor * (pctMods.REGEN_ARMADURA / 100)));
+    const effDef = computeStatWithModifiers(scaledBaseDef, flatMods.DEFESA, pctMods.DEFESA);
+    const effAtk = computeStatWithModifiers(scaledBaseAtk, flatMods.ATAQUE, pctMods.ATAQUE);
+    const effArc = computeStatWithModifiers(scaledBaseArc, flatMods.ARCANA, pctMods.ARCANA);
+    const effSan = computeStatWithModifiers(pet.baseSantidade, flatMods.SANTIDADE, pctMods.SANTIDADE);
+
+    const prevMaxHp = Number(pet._lastComputedMaxHp ?? pet.maxHp ?? effMaxHp) || effMaxHp;
+    let nextHp = pet.hp === undefined || pet.hp === null ? effMaxHp : Math.max(0, Number(pet.hp));
+    if (nextHp === 0 || pet.isDead) {
+      nextHp = 0;
+    } else if (prevMaxHp > 0 && prevMaxHp !== effMaxHp) {
+      if (nextHp >= prevMaxHp) {
+        nextHp = effMaxHp;
+      } else {
+        const ratio = nextHp / prevMaxHp;
+        nextHp = Math.max(1, Math.min(effMaxHp, roundHalfToEven(ratio * effMaxHp)));
+      }
+    } else if (!pet._allowHpOverflow) {
+      nextHp = Math.min(nextHp, effMaxHp);
+    }
+
+    pet._lastComputedMaxHp = effMaxHp;
+    pet.maxHp = effMaxHp;
+    pet.hp = pet._allowHpOverflow ? Math.max(0, nextHp) : Math.max(0, Math.min(nextHp, effMaxHp));
+    pet.maxArmor = effMaxArmor;
+    pet.maxMana = effMaxMana;
+    pet.maxPa = effMaxPa;
+    pet.manaRegen = effRegen;
+    pet.regen = effRegen;
+    pet.defense = effDef;
+    pet.attack = effAtk;
+    pet.arcana = effArc;
+    pet.santidade = effSan;
+
+    pet.armor = Math.max(0, Number(pet.armor ?? pet.maxArmor));
+    pet.mana = Math.max(0, Number(pet.mana ?? pet.maxMana));
+    pet.pa = Math.max(0, Number(pet.pa ?? pet.maxPa));
+    pet.isDead = Boolean(pet.isDead) || pet.hp === 0;
+    if (pet.isDead) {
+      pet.hp = 0;
+      pet.pa = 0;
+    }
+
+    pet.derived = {
+      ownerCharId: ownerChar ? ownerChar.id : null,
+      ownerCharName: ownerChar ? ownerChar.name : null,
+      ownerLevel,
+      growthBonus,
+      effectiveAttributes,
+      effectiveElementalResistances,
+      effectiveResistances,
+      effectiveMaxHp: effMaxHp,
+      effectiveMaxArmor: effMaxArmor,
+      effectiveMaxMana: effMaxMana,
+      effectiveMaxPa: effMaxPa,
+      effectiveRegen: effRegen,
+      effectiveRegenVida: effRegenVida,
+      effectiveRegenArmadura: effRegenArmadura,
+      effectiveDefense: effDef,
+      effectiveAttack: effAtk,
+      effectiveArcana: effArc,
+      effectiveSantidade: effSan,
+    };
+
+    return pet;
+  }
+
+  function recalculateAllPets(st = state) {
+    if (!st || !Array.isArray(st.pets)) return;
+    const usedOwners = new Set();
+    for (const pet of st.pets) {
+      if (!pet || typeof pet !== 'object') continue;
+      if (pet.lockedByMaster) {
+        pet.ownerCharId = null;
+      } else if (pet.ownerCharId) {
+        const oid = String(pet.ownerCharId);
+        if (usedOwners.has(oid)) {
+          pet.ownerCharId = null;
+        } else {
+          usedOwners.add(oid);
+        }
+      }
+      recalculatePetDerived(pet, st);
+    }
+  }
+
+  function findCombatEntityById(entityId, st = state) {
+    if (!entityId || !st) return null;
+    const idStr = String(entityId);
+    const ch = (st.characters || []).find((c) => c && String(c.id) === idStr);
+    if (ch) return ch;
+    return (st.pets || []).find((p) => p && String(p.id) === idStr) || null;
+  }
+
+  function recalculateEntityDerived(entity, st = state) {
+    if (!entity) return null;
+    if (entity.isPet) {
+      return recalculatePetDerived(entity, st);
+    }
+    const res = recalculateCharacterDerived(entity);
+    recalculateAllPets(st);
+    return res;
   }
 
   function evaluateDamagePipelineClient(attacker, target, isTrueDamage) {
@@ -1805,9 +2099,42 @@
     return Boolean(char.isCompact);
   }
 
+  function getPlayerOwnedCharacters(st = state) {
+    const chars = Array.isArray(st?.characters) ? st.characters : [];
+    const activeMem = getActiveMember();
+    const owned = [];
+    if (activeMem?.characterId) {
+      const linked = chars.find((c) => c && !c.isEnemy && !c.isPet && c.id === activeMem.characterId);
+      if (linked) owned.push(linked);
+    }
+    for (const c of chars) {
+      if (!c || c.isEnemy || c.isPet) continue;
+      if (owned.some((x) => x.id === c.id)) continue;
+      if (isCharacterOwner(c)) owned.push(c);
+    }
+    return owned;
+  }
+
+  function getMyLinkedCharacter(st = state) {
+    const owned = getPlayerOwnedCharacters(st);
+    return owned.length > 0 ? owned[0] : null;
+  }
+
+  function isPetOwner(pet, st = state) {
+    if (!pet || !pet.ownerCharId) return false;
+    const ownerChar = (st?.characters || []).find(
+      (c) => c && !c.isEnemy && String(c.id) === String(pet.ownerCharId)
+    );
+    return Boolean(ownerChar && isCharacterOwner(ownerChar));
+  }
+
   function canEditCharacter(char) {
     if (!char) return false;
     if (isEffectiveMaster()) return true;
+    if (char.isPet) {
+      if (isPetOwner(char)) return hasPermission('char_manage_own');
+      return hasPermission('char_edit_others');
+    }
     if (char.isEnemy) return false;
 
     if (isCharacterOwner(char)) {
@@ -1819,6 +2146,7 @@
   function canViewCharacter(char) {
     if (!char) return false;
     if (isEffectiveMaster()) return true;
+    if (char.isPet) return true;
     if (char.isEnemy) {
       const bestiaryRef = (state.bestiary || []).find((b) => b.id === char.bestiaryId);
       const isRevealed = bestiaryRef ? Boolean(bestiaryRef.reveladoParaJogadores) : Boolean(char.reveladoParaJogadores);
@@ -1829,7 +2157,7 @@
   }
 
   function canEditInventory(char) {
-    if (!char) return false;
+    if (!char || char.isPet) return false;
     if (isEffectiveMaster()) return true;
     if (char.isEnemy) return false;
 
@@ -1840,7 +2168,7 @@
   }
 
   function canTransferFromInventory(char) {
-    if (!char) return false;
+    if (!char || char.isPet) return false;
     if (isEffectiveMaster()) return true;
     if (char.isEnemy) return false;
     if (hasPermission('inventory_transfer_any')) return true;
@@ -1849,7 +2177,7 @@
   }
 
   function canViewInventory(char) {
-    if (!char) return false;
+    if (!char || char.isPet) return false;
     if (isEffectiveMaster()) return true;
     if (char.isEnemy) return false;
     if (isCharacterOwner(char)) return true;
@@ -1863,6 +2191,10 @@
   function canApplyCombatActions(char) {
     if (!char) return false;
     if (isEffectiveMaster()) return true;
+    if (char.isPet) {
+      if (isPetOwner(char)) return hasPermission('char_manage_own');
+      return hasPermission('combat_apply_damage_others');
+    }
     if (char.isEnemy) {
       return hasPermission('combat_apply_damage_others');
     }
@@ -1875,6 +2207,10 @@
   function canAdjustPa(char) {
     if (!char) return false;
     if (isEffectiveMaster()) return true;
+    if (char.isPet) {
+      if (isPetOwner(char)) return hasPermission('char_manage_own');
+      return hasPermission('combat_apply_damage_others');
+    }
     if (char.isEnemy) {
       return hasPermission('combat_apply_damage_others') || hasPermission('combat_edit_order');
     }
@@ -1887,6 +2223,10 @@
   function canManageAccumulations(char) {
     if (!char) return false;
     if (isEffectiveMaster()) return true;
+    if (char.isPet) {
+      if (isPetOwner(char)) return hasPermission('char_manage_own');
+      return hasPermission('combat_manage_accumulations_others');
+    }
     if (char.isEnemy) {
       return hasPermission('combat_manage_accumulations_others');
     }
@@ -3026,6 +3366,7 @@
           skillTrees: state.skillTrees,
           classes: state.classes,
           races: state.races,
+          pets: state.pets,
           table: state.table,
         })
       );
@@ -3193,7 +3534,11 @@
     if (!Array.isArray(state.races) || state.races.length === 0) {
       state.races = buildDefaultRacesTemplate();
     }
+    if (!Array.isArray(state.pets)) {
+      state.pets = [];
+    }
     state.characters.forEach(recalculateCharacterDerived);
+    recalculateAllPets(state);
   }
 
   function sanitizeLegacyMembersClient() {
@@ -3247,8 +3592,12 @@
           if (!Array.isArray(state.races) || state.races.length === 0) {
             state.races = buildDefaultRacesTemplate();
           }
+          if (!Array.isArray(state.pets)) {
+            state.pets = [];
+          }
           sanitizeLegacyMembersClient();
           state.characters.forEach(recalculateCharacterDerived);
+          recalculateAllPets(state);
           return;
         }
       }
@@ -3315,15 +3664,17 @@
       skillTrees: state.skillTrees,
       classes: state.classes,
       races: state.races,
+      pets: state.pets,
       table: state.table,
     });
   }
 
   function restoreCoreState(snap) {
-    for (const k of ['room', 'members', 'characters', 'itemsCatalog', 'npcs', 'escrowSales', 'purchaseProposals', 'bestiary', 'battle', 'quests', 'customPermissionPresets', 'skillTrees', 'classes', 'races', 'table']) {
+    for (const k of ['room', 'members', 'characters', 'itemsCatalog', 'npcs', 'escrowSales', 'purchaseProposals', 'bestiary', 'battle', 'quests', 'customPermissionPresets', 'skillTrees', 'classes', 'races', 'pets', 'table']) {
       if (snap[k] !== undefined) state[k] = deepClone(snap[k]);
     }
     state.characters.forEach(recalculateCharacterDerived);
+    recalculateAllPets(state);
     if (typeof reconcileMesaTableStateClient === 'function') {
       reconcileMesaTableStateClient(state);
     }
@@ -3359,6 +3710,7 @@
     state.redoStack = [];
 
     state.characters.forEach(recalculateCharacterDerived);
+    recalculateAllPets(state);
     if (typeof reconcileMesaTableStateClient === 'function') {
       reconcileMesaTableStateClient(state);
     }
@@ -3402,6 +3754,7 @@
           skillTrees: state.skillTrees,
           classes: state.classes,
           races: state.races,
+          pets: state.pets,
           auditEntry,
           record_history: true,
           toasts,

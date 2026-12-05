@@ -2003,11 +2003,13 @@ iconify-icon {
 /* ==========================================================================
    ReflectiveCard 3D Spring Tilt & Chanfro Metálico Fosco (Sem Glare, Sem Blur)
    ========================================================================== */
-#characters-grid {
+#characters-grid,
+#pets-grid {
   perspective: 900px;
 }
 
-#characters-grid .char-card:not(.card-compact-mode):not(.dragging-source) {
+#characters-grid .char-card:not(.card-compact-mode):not(.dragging-source),
+#pets-grid .char-card:not(.card-compact-mode):not(.dragging-source) {
   background-color: #171410;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -2028,6 +2030,7 @@ iconify-icon {
 }
 
 html.card-tilt-disabled #characters-grid .char-card:not(.card-compact-mode):not(.dragging-source),
+html.card-tilt-disabled #pets-grid .char-card:not(.card-compact-mode):not(.dragging-source),
 html.card-tilt-disabled .mesa-token:not(.mesa-token-compact):not(.mesa-token-dragging) .char-card:not(.card-compact-mode) {
   transform: none !important;
   will-change: auto;
@@ -2058,6 +2061,7 @@ html.card-tilt-disabled .mesa-token:not(.mesa-token-compact):not(.mesa-token-dra
 
 @media (prefers-reduced-motion: reduce) {
   #characters-grid .char-card:not(.card-compact-mode):not(.dragging-source),
+  #pets-grid .char-card:not(.card-compact-mode):not(.dragging-source),
   .mesa-token:not(.mesa-token-compact):not(.mesa-token-dragging) .char-card:not(.card-compact-mode) {
     transform: none !important;
     will-change: auto;
@@ -2797,4 +2801,113 @@ body:not(.icon-tooltips-enabled) .t-tt {
   .t-tt {
     transition: none !important;
   }
+}
+
+/* ==========================================================================
+   Sistema de Pets & Filtro de Batalha em Fichas — Identidade Escura Fosca (v1.19.0)
+   Paleta: #12100d, #171410, #181512, ouro mate #c8aa6e — zero glow / zero neon
+   ========================================================================== */
+.pet-card {
+  background-color: #171410;
+  border-color: rgba(200, 170, 110, 0.25);
+  box-shadow: none;
+}
+
+.pet-card:hover {
+  border-color: rgba(200, 170, 110, 0.45);
+  box-shadow: none;
+}
+
+.pet-badge-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: #181512;
+  border: 1px solid rgba(161, 74, 82, 0.55);
+  color: #d89aa0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.pet-badge-owned-self {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: #181512;
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  color: #e6d9bb;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.pet-badge-owned-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: #12100d;
+  border: 1px solid rgba(142, 130, 102, 0.4);
+  color: #a8987a;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.pet-btn-force-unlink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background-color: #241316;
+  border: 1px solid #7f3941;
+  color: #e3a7ad;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pet-btn-force-unlink:hover {
+  background-color: #32181c;
+  border-color: #a84d57;
+  color: #f4cbd0;
+}
+
+.pet-growth-strip {
+  background-color: #12100d;
+  border: 1px solid rgba(200, 170, 110, 0.24);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: #cfc2a3;
+  box-shadow: none;
+}
+
+.fichas-battle-filter-active {
+  background-color: #241e14 !important;
+  border-color: #c8aa6e !important;
+  color: #f0e3c2 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
 }

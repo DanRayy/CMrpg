@@ -831,16 +831,78 @@
       `;
   }
 
+  function getActiveBattleParticipantIds() {
+    const battle = getBattleState();
+    const ids = new Set();
+    if (!battle || !(battle.isActive || battle.active)) return ids;
+    const petIds = new Set((state.pets || []).map((p) => p && p.id).filter(Boolean));
+    for (const id of battle.orderIds || []) {
+      const s = String(id || '').trim();
+      if (s && s !== 'MESTRE' && !petIds.has(s)) ids.add(s);
+    }
+    if (Array.isArray(battle.turnOrder)) {
+      for (const item of battle.turnOrder) {
+        const s = typeof item === 'string' ? item.trim() : String(item?.id || '').trim();
+        if (s && s !== 'MESTRE' && !petIds.has(s)) ids.add(s);
+      }
+    }
+    if (ids.size === 0 && Array.isArray(battle.participantsOrder)) {
+      for (const p of battle.participantsOrder) {
+        const s = String(p?.id || '').trim();
+        if (s && s !== 'MESTRE' && !p?.isMaster && !p?.isPet && !petIds.has(s)) ids.add(s);
+      }
+    }
+    return ids;
+  }
+
+  function syncFichasBattleFilterToolbarUI() {
+    const wrap = document.getElementById('fichas-battle-filter-wrap');
+    const btn = document.getElementById('btn-fichas-battle-filter');
+    const battle = getBattleState();
+    const isBattleActive = Boolean(battle && (battle.isActive || battle.active));
+
+    if (!isBattleActive) {
+      state.fichasOnlyInBattle = false;
+      if (wrap) {
+        wrap.classList.add('hidden');
+        const tt = wrap.querySelector('.t-tt');
+        if (tt) tt.setAttribute('data-show', 'false');
+      }
+      if (btn) {
+        btn.setAttribute('aria-pressed', 'false');
+        btn.classList.remove('fichas-battle-filter-active');
+      }
+      return false;
+    }
+
+    if (wrap) wrap.classList.remove('hidden');
+    if (btn) {
+      const active = Boolean(state.fichasOnlyInBattle);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('fichas-battle-filter-active', active);
+    }
+    return true;
+  }
+
   function renderCharactersTab() {
     const grid = document.getElementById('characters-grid');
     const emptyState = document.getElementById('empty-search-state');
     const countLabel = document.getElementById('fichas-count-label');
 
+    const isBattleActive = syncFichasBattleFilterToolbarUI();
+    const onlyInBattle = isBattleActive && Boolean(state.fichasOnlyInBattle);
+    const inBattleIds = onlyInBattle ? getActiveBattleParticipantIds() : null;
+
     const q = (state.searchQuery || '').trim().toLowerCase();
-    const filtered = (state.characters || []).filter((c) => (c.name || '').toLowerCase().includes(q));
+    const allChars = (state.characters || []).filter((c) => c && !c.isPet);
+    const filtered = allChars.filter((c) => {
+      if (!(c.name || '').toLowerCase().includes(q)) return false;
+      if (onlyInBattle && inBattleIds && !inBattleIds.has(c.id)) return false;
+      return true;
+    });
 
     if (countLabel) {
-      const countText = `${filtered.length} / ${(state.characters || []).length} CHAR(S)`;
+      const countText = `${filtered.length} / ${allChars.length} CHAR(S)`;
       if (countLabel.textContent !== countText) {
         countLabel.textContent = countText;
       }
@@ -902,7 +964,8 @@
           ].join(',');
         };
 
-        const sig = `${q}:${isEffectiveMaster()}:${battle.isActive}:${actingCharId}:` +
+        const battleFilterSig = onlyInBattle ? `1:${Array.from(inBattleIds || []).join(',')}` : '0';
+        const sig = `${q}:${isEffectiveMaster()}:${isBattleActive}:${battleFilterSig}:${actingCharId}:` +
           filtered.map(buildCharSignature).join(';');
 
         if (grid.dataset.renderedSig === sig) {
@@ -1732,6 +1795,597 @@
         })
         .join('');
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // ABA 5B: PETS & COMPANHEIROS
+  // ---------------------------------------------------------------------------
+  function buildPetCardHtml(pet) {
+    recalculatePetDerived(pet, state);
+    const isMaster = isEffectiveMaster();
+    const activeMem = getActiveMember();
+    const ownerChar = pet.ownerCharId
+      ? (state.characters || []).find((c) => c && !c.isEnemy && !c.isPet && String(c.id) === String(pet.ownerCharId)) || null
+      : null;
+
+    const myChar = !isMaster
+      ? getMyLinkedCharacter(state)
+      : (activeMem?.characterId
+          ? (state.characters || []).find((c) => c && !c.isEnemy && !c.isPet && c.id === activeMem.characterId) || getMyLinkedCharacter(state)
+          : getMyLinkedCharacter(state));
+
+    const isOwnedByMyPlayerChar = Boolean(
+      ownerChar &&
+        ((!isMaster && isCharacterOwner(ownerChar)) ||
+          (isMaster && activeMem?.characterId && activeMem.characterId === ownerChar.id))
+    );
+
+    const canCombat = canApplyCombatActions(pet);
+    const canPa = canAdjustPa(pet);
+
+    const petFullImage =
+      (pet.image && String(pet.image).trim()) ||
+      (pet.avatarUrl && String(pet.avatarUrl).trim()) ||
+      (pet.avatar && String(pet.avatar).trim().startsWith('/') ? String(pet.avatar).trim() : null) ||
+      null;
+    const petTokenImage =
+      (pet.avatarUrl && String(pet.avatarUrl).trim()) ||
+      (pet.avatar && String(pet.avatar).trim().startsWith('/') ? String(pet.avatar).trim() : null) ||
+      petFullImage;
+
+    const hpPct = calcPercentage(pet.hp, pet.maxHp);
+    const armorPct = calcPercentage(pet.armor, pet.maxArmor);
+    const manaPct = calcPercentage(pet.mana, pet.maxMana);
+    const hpOverflow = pet.hp > pet.maxHp;
+    const armorOverflow = pet.armor > pet.maxArmor;
+    const manaOverflow = pet.mana > pet.maxMana;
+
+    let activeResCount = 0;
+    let maxedResCount = 0;
+    const activeResBadges = [];
+    for (const r of RESISTANCE_TYPES) {
+      const entry = pet.resistances?.[r.name] || { current: 0, max: 100 };
+      if (entry.current > 0) {
+        activeResCount++;
+        const isMax = entry.max > 0 && entry.current >= entry.max;
+        if (isMax) maxedResCount++;
+        activeResBadges.push({
+          name: r.name,
+          icon: r.icon,
+          current: entry.current,
+          max: entry.max,
+          isMax,
+        });
+      }
+    }
+
+    const resChipsHtml =
+      activeResBadges.length > 0
+        ? `<div class="flex flex-wrap gap-1.5 pt-2 border-t border-[#fff4e0]/[0.06]">
+            ${activeResBadges
+              .map(
+                (b) => `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                b.isMax
+                  ? 'bg-rose-950/60 text-rose-200 border-rose-500/50'
+                  : 'bg-[#181512] text-amber-200 border-[#c8aa6e]/30'
+              }">
+                <span class="flex items-center">${b.icon}</span>
+                <span>${escapeHtml(b.name)}: ${b.current}/${b.max}</span>
+              </span>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
+    const speciesText = pet.species ? pet.species : 'Companheiro';
+    const linkSubText = pet.lockedByMaster && !ownerChar
+      ? 'Bloqueado pelo Mestre'
+      : ownerChar
+      ? `Vinculado a ${ownerChar.name} (Nv. ${ownerChar.level || 1})`
+      : 'Livre para vínculo';
+    const subtitleText = `${speciesText} • ${linkSubText}`;
+
+    const growth = pet.derived?.growthBonus || { hp: 0, attack: 0, arcana: 0, defense: 0 };
+    const growthStripHtml = ownerChar
+      ? `<div class="pet-growth-strip flex flex-wrap items-center justify-between gap-1.5">
+          <span class="inline-flex items-center gap-1 font-bold text-[#c8aa6e]">
+            <iconify-icon icon="lucide:trending-up"></iconify-icon>
+            <span>Crescimento Nv. ${ownerChar.level || 1}:</span>
+          </span>
+          <span>+${growth.hp} HP • +${growth.attack} ATK • +${growth.arcana} ARC • +${growth.defense} DEF</span>
+        </div>`
+      : '';
+
+    let linkControlsHtml = '';
+    if (pet.lockedByMaster && !ownerChar) {
+      linkControlsHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/20">
+          <span class="pet-badge-locked">
+            <iconify-icon icon="game-icons:padlock"></iconify-icon>
+            <span>Uso bloqueado pelo Mestre</span>
+          </span>
+        </div>
+      `;
+    } else if (!ownerChar) {
+      const canUsePetBtn = Boolean(myChar);
+      linkControlsHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/20">
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-[#cfc2a3]">
+            <iconify-icon icon="lucide:circle-dashed" class="gold-title"></iconify-icon>
+            <span>Disponível</span>
+          </span>
+          ${
+            canUsePetBtn
+              ? `<button
+                  type="button"
+                  data-action="pet-link"
+                  data-pet-id="${escapeHtml(pet.id)}"
+                  class="px-3 py-1.5 rounded-lg text-xs font-serif-fantasy font-extrabold uppercase tracking-wider btn-gold-outline flex items-center gap-1.5"
+                >
+                  <iconify-icon icon="game-icons:wolf-head"></iconify-icon>
+                  <span>Usar Pet</span>
+                </button>`
+              : `<span class="text-[10px] font-mono app-muted">Requer personagem</span>`
+          }
+        </div>
+      `;
+    } else if (isOwnedByMyPlayerChar) {
+      linkControlsHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/35">
+          <span class="pet-badge-owned-self">
+            <iconify-icon icon="game-icons:wolf-head" class="gold-title"></iconify-icon>
+            <span>Em uso por ${escapeHtml(ownerChar.name)}</span>
+          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-action="pet-unlink"
+              data-pet-id="${escapeHtml(pet.id)}"
+              class="px-3 py-1.5 rounded-lg text-xs font-serif-fantasy font-bold uppercase tracking-wider app-secondary-btn flex items-center gap-1.5"
+            >
+              <iconify-icon icon="lucide:unlink"></iconify-icon>
+              <span>Deixar Pet</span>
+            </button>
+            ${
+              isMaster
+                ? `<button
+                    type="button"
+                    data-action="pet-force-unlink"
+                    data-pet-id="${escapeHtml(pet.id)}"
+                    class="pet-btn-force-unlink"
+                  >
+                    <iconify-icon icon="lucide:shield-off"></iconify-icon>
+                    <span>Forçar Desvínculo</span>
+                  </button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    } else {
+      linkControlsHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#12100d] border border-[#c8aa6e]/20">
+          <span class="pet-badge-owned-other">
+            <iconify-icon icon="game-icons:padlock"></iconify-icon>
+            <span>Em uso por ${escapeHtml(ownerChar.name)}</span>
+          </span>
+          ${
+            isMaster
+              ? `<button
+                  type="button"
+                  data-action="pet-force-unlink"
+                  data-pet-id="${escapeHtml(pet.id)}"
+                  class="pet-btn-force-unlink"
+                >
+                  <iconify-icon icon="lucide:shield-off"></iconify-icon>
+                  <span>Forçar Desvínculo</span>
+                </button>`
+              : ''
+          }
+        </div>
+      `;
+    }
+
+    const atkVal = Number(pet.attack ?? 0);
+    const arcVal = Number(pet.arcana ?? 0);
+    const regenVal = Number(pet.manaRegen ?? pet.regen ?? 15);
+    const defaultStatMode = atkVal >= arcVal ? 'ATTACK' : 'ARCANA';
+    const activeStatMode = (state.cardCombatStatMode && state.cardCombatStatMode[pet.id]) || defaultStatMode;
+    const showAttack = activeStatMode === 'ATTACK';
+
+    const passivesCount = Array.isArray(pet.passives) ? pet.passives.length : 0;
+    const activesCount = Array.isArray(pet.actives) ? pet.actives.length : 0;
+    const supremesCount = Array.isArray(pet.supremes) ? pet.supremes.length : 0;
+    const totalSkillsCount = passivesCount + activesCount + supremesCount;
+
+    const paPillHtml = canPa
+      ? `<span class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10 select-none">
+          <button type="button" data-action="adjust-pa" data-delta="-1" data-char-id="${escapeHtml(pet.id)}" class="w-5 h-5 rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black" title="Gastar 1 PA">-</button>
+          <button type="button" data-action="spend-pa" data-char-id="${escapeHtml(pet.id)}" class="inline-flex items-center gap-1 hover:text-[#fff4e0] transition px-1" title="Gastar 1 PA">
+            <iconify-icon icon="game-icons:lightning-branches" class="gold-title"></iconify-icon>
+            <span>PA: ${pet.pa}/${pet.maxPa}</span>
+          </button>
+          <button type="button" data-action="adjust-pa" data-delta="1" data-char-id="${escapeHtml(pet.id)}" class="w-5 h-5 rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black" title="Restaurar 1 PA">+</button>
+        </span>`
+      : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10">
+          <iconify-icon icon="game-icons:lightning-branches" class="gold-title"></iconify-icon>
+          <span>PA: ${pet.pa}/${pet.maxPa}</span>
+        </span>`;
+
+    const activeBuffsNerfsCount = Array.isArray(pet.buffsNerfs) ? pet.buffsNerfs.length : 0;
+    const deadBannerHtml = pet.isDead
+      ? `<div class="p-2.5 rounded-lg bg-[#241316] border border-[#7f3941] flex items-center justify-between">
+          <span class="text-xs font-extrabold text-[#e3a7ad] flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:crowned-skull"></iconify-icon>
+            <span>PET CAÍDO (0 HP)</span>
+          </span>
+          ${
+            canCombat
+              ? `<button type="button" data-action="pill-reset" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1 rounded text-[11px] font-extrabold btn-gold flex items-center gap-1"><iconify-icon icon="game-icons:sands-of-time"></iconify-icon> <span>Restaurar</span></button>`
+              : ''
+          }
+        </div>`
+      : '';
+
+    const bottomActionsHtml = canCombat
+      ? `<div class="space-y-2 pt-2.5 border-t app-divider-border">
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              data-action="pill-damage"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#241316] border border-[#7f3941] text-[#e3a7ad] hover:bg-[#32181c] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:broadsword" class="shrink-0"></iconify-icon>
+              <span>Dano</span>
+            </button>
+            <button
+              type="button"
+              data-action="pill-attr"
+              data-attr="hp"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#181512] border border-emerald-500/30 text-emerald-200 hover:bg-[#221d16] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:heart-bottle" class="text-emerald-400 shrink-0"></iconify-icon>
+              <span>Vida</span>
+            </button>
+            <button
+              type="button"
+              data-action="pill-attr"
+              data-attr="armor"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#181512] border border-sky-500/30 text-sky-200 hover:bg-[#221d16] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:breastplate" class="text-sky-400 shrink-0"></iconify-icon>
+              <span>Armadura</span>
+            </button>
+            <button
+              type="button"
+              data-action="pill-attr"
+              data-attr="mana"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#181512] border border-indigo-500/30 text-indigo-200 hover:bg-[#221d16] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:crystal-bars" class="text-indigo-400 shrink-0"></iconify-icon>
+              <span>Mana</span>
+            </button>
+            <button
+              type="button"
+              data-action="pill-reset"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#181512] border border-[#c8aa6e]/30 text-[#e6d9bb] hover:bg-[#221d16] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:sands-of-time" class="gold-title shrink-0"></iconify-icon>
+              <span>Resetar</span>
+            </button>
+            <button
+              type="button"
+              data-action="pill-notes"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="card-action-btn bg-[#181512] border border-teal-500/30 text-teal-200 hover:bg-[#221d16] py-2 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <iconify-icon icon="game-icons:quill-ink" class="text-teal-300 shrink-0"></iconify-icon>
+              <span>Notas</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            data-action="open-pet-sheet"
+            data-pet-id="${escapeHtml(pet.id)}"
+            class="w-full py-2 px-3 rounded-lg font-serif-fantasy font-extrabold text-xs uppercase tracking-wider bg-[#181512] hover:bg-[#221d16] border border-[#c8aa6e]/40 gold-title flex items-center justify-center gap-1.5 transition"
+          >
+            <iconify-icon icon="game-icons:tied-scroll"></iconify-icon>
+            <span>Ficha Completa do Pet</span>
+          </button>
+        </div>`
+      : `<div class="pt-2.5 border-t app-divider-border">
+          <button
+            type="button"
+            data-action="open-pet-sheet"
+            data-pet-id="${escapeHtml(pet.id)}"
+            class="w-full py-2 px-3 rounded-lg font-serif-fantasy font-extrabold text-xs uppercase tracking-wider bg-[#181512] hover:bg-[#221d16] border border-[#c8aa6e]/35 gold-title flex items-center justify-center gap-1.5 transition"
+          >
+            <iconify-icon icon="game-icons:tied-scroll"></iconify-icon>
+            <span>Ficha Completa do Pet</span>
+          </button>
+        </div>`;
+
+    return `
+      <article
+        class="char-card character-card character-card-with-avatar pet-card p-4 sm:p-5 flex flex-col justify-between gap-3 relative"
+        data-pet-id="${escapeHtml(pet.id)}"
+      >
+        <div class="char-card-reflective-layer" aria-hidden="true"></div>
+
+        <!-- Avatar Circular no Topo -->
+        <div
+          class="char-card-top-avatar-wrap ${petFullImage ? 'image-viewer-trigger' : ''}"
+          ${petFullImage ? `data-view-image-src="${escapeHtml(petFullImage)}" data-view-image-title="${escapeHtml(pet.name)}"` : ''}
+          title="${escapeHtml(pet.name)}"
+        >
+          ${
+            petTokenImage
+              ? `<img src="${escapeHtml(petTokenImage)}" alt="${escapeHtml(pet.name)}" class="char-card-avatar-img" />`
+              : '<iconify-icon icon="game-icons:wolf-head" class="text-2xl gold-title pointer-events-none"></iconify-icon>'
+          }
+        </div>
+        <div class="char-card-level-badge">
+          ${ownerChar ? `NV. ${ownerChar.level || 1}` : 'BASE'}
+        </div>
+
+        <!-- Cabeçalho + Dock de Ícones -->
+        <div class="char-card-header flex items-start justify-between gap-2.5 min-w-0">
+          <div class="min-w-0 flex-1">
+            <h3 class="font-serif-fantasy text-base sm:text-lg font-black tracking-wide uppercase truncate app-title leading-tight">
+              ${escapeHtml(pet.name)}
+            </h3>
+            <div class="mt-0.5 text-[11px] app-label truncate" title="${escapeHtml(subtitleText)}">
+              ${escapeHtml(subtitleText)}
+            </div>
+          </div>
+
+          <div class="char-card-icon-dock t-tt-group flex items-center gap-0.5 bg-[#12100d] border border-[#fff4e0]/10 rounded-xl p-1 shrink-0">
+            <button
+              type="button"
+              data-action="open-pet-sheet"
+              data-pet-id="${escapeHtml(pet.id)}"
+              data-tooltip="Ficha Completa do Pet"
+              aria-label="Ficha Completa do Pet"
+              class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+            >
+              <iconify-icon icon="game-icons:tied-scroll" class="pointer-events-none"></iconify-icon>
+            </button>
+            <button
+              type="button"
+              data-action="open-resistances"
+              data-char-id="${escapeHtml(pet.id)}"
+              data-tooltip="Acúmulos"
+              aria-label="Painel de Acúmulos"
+              class="char-dock-btn t-tt-trigger relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+            >
+              <iconify-icon icon="game-icons:round-bottom-flask" class="pointer-events-none"></iconify-icon>
+              ${
+                activeResCount > 0
+                  ? `<span class="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-mono font-black flex items-center justify-center text-white ${
+                      maxedResCount > 0 ? 'bg-rose-600' : 'bg-amber-600'
+                    } pointer-events-none">${activeResCount}</span>`
+                  : ''
+              }
+            </button>
+            <button
+              type="button"
+              data-action="open-buffs-nerfs"
+              data-char-id="${escapeHtml(pet.id)}"
+              data-tooltip="Buffs & Nerfs"
+              aria-label="Buffs & Nerfs"
+              class="char-dock-btn t-tt-trigger relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+            >
+              <iconify-icon icon="game-icons:arrows-shield" class="pointer-events-none"></iconify-icon>
+              ${
+                activeBuffsNerfsCount > 0
+                  ? `<span class="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-mono font-black flex items-center justify-center text-white bg-purple-600 pointer-events-none">${activeBuffsNerfsCount}</span>`
+                  : ''
+              }
+            </button>
+            ${
+              isMaster
+                ? `<button
+                    type="button"
+                    data-action="open-pet-edit"
+                    data-pet-id="${escapeHtml(pet.id)}"
+                    data-tooltip="Editar Pet"
+                    aria-label="Editar Pet"
+                    class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm shrink-0 transition"
+                  >
+                    <iconify-icon icon="game-icons:quill-ink" class="pointer-events-none"></iconify-icon>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="delete-pet"
+                    data-pet-id="${escapeHtml(pet.id)}"
+                    data-tooltip="Excluir Pet"
+                    aria-label="Excluir Pet"
+                    class="char-dock-btn t-tt-trigger w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm text-rose-400 hover:bg-rose-950/60 shrink-0 transition"
+                  >
+                    <iconify-icon icon="game-icons:trash-can" class="pointer-events-none"></iconify-icon>
+                  </button>`
+                : ''
+            }
+            <span class="t-tt" role="tooltip" aria-hidden="true" data-show="false"><span class="t-tt-text"></span></span>
+          </div>
+        </div>
+
+        <!-- Status de Vínculo / Bloqueio -->
+        ${linkControlsHtml}
+        ${growthStripHtml}
+        ${deadBannerHtml}
+
+        <!-- Painel Interno Tático -->
+        <div class="char-tactical-box bg-[#12100d] rounded-xl p-3 space-y-2.5 border border-[#c8aa6e]/25">
+          <div class="flex items-center justify-between gap-1.5 flex-wrap">
+            ${paPillHtml}
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-950/35 text-emerald-300 border border-emerald-500/35">
+                <iconify-icon icon="game-icons:dragon-shield"></iconify-icon>
+                <span>DEF: ${pet.defense}</span>
+              </span>
+              <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#c8aa6e] border border-[#c8aa6e]/30" title="Passivas / Ativas / Supremas">
+                <span>${totalSkillsCount} Hab</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              data-action="toggle-combat-stat"
+              data-char-id="${escapeHtml(pet.id)}"
+              class="char-tactical-cell bg-[#181512] border border-[#fff4e0]/[0.08] hover:border-[#c8aa6e66] rounded-lg p-2 flex flex-col items-center justify-center text-center cursor-pointer transition"
+            >
+              <span class="text-[9.5px] font-bold uppercase tracking-wider app-muted leading-none mb-1">${showAttack ? 'ATAQUE' : 'ARCANA'}</span>
+              ${
+                showAttack
+                  ? `<span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs text-rose-300"><iconify-icon icon="game-icons:broadsword" class="text-rose-400"></iconify-icon><span>${atkVal}</span></span>`
+                  : `<span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs text-sky-300"><iconify-icon icon="game-icons:crystal-wand" class="text-sky-400"></iconify-icon><span>${arcVal}</span></span>`
+              }
+            </button>
+            <div class="char-tactical-cell bg-[#181512] border border-[#fff4e0]/[0.08] rounded-lg p-2 flex flex-col items-center justify-center text-center">
+              <span class="text-[9.5px] font-bold uppercase tracking-wider app-muted leading-none mb-1">REGEN</span>
+              <span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs text-violet-300" title="Regeneração de Mana"><iconify-icon icon="game-icons:fairy-wand" class="text-violet-400"></iconify-icon><span>${regenVal}%</span></span>
+            </div>
+            <div class="char-tactical-cell bg-[#181512] border border-[#fff4e0]/[0.08] rounded-lg p-2 flex flex-col items-center justify-center text-center" title="Passivas / Ativas / Supremas cadastradas">
+              <span class="text-[9.5px] font-bold uppercase tracking-wider app-muted leading-none mb-1">SLOTS</span>
+              <span class="inline-flex items-center gap-1 font-mono font-extrabold text-[11px] text-[#e6d9bb]">
+                <span>${passivesCount}P·${activesCount}A·${supremesCount}S</span>
+              </span>
+            </div>
+          </div>
+
+          ${resChipsHtml}
+        </div>
+
+        <!-- Barras de VIDA, ARMADURA e MANA -->
+        <div class="space-y-2.5">
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold mb-1">
+              <span class="flex items-center gap-1.5 text-rose-400 uppercase tracking-wider text-[11px]">
+                <iconify-icon icon="game-icons:heart-bottle" class="icon-hp"></iconify-icon>
+                <span>VIDA</span>
+                ${hpOverflow ? '<span class="px-1.5 py-0.2 rounded text-[9px] bg-[#241e14] text-[#c8aa6e] border border-[#c8aa6e]/40">OVERFLOW</span>' : ''}
+              </span>
+              <span class="font-mono font-extrabold text-xs sm:text-sm ${hpOverflow ? 'gold-title' : 'app-title'}">
+                ${pet.hp} <span class="opacity-50">/ ${pet.maxHp}</span>
+              </span>
+            </div>
+            <div class="stat-bar-track h-2.5 rounded-full">
+              <div class="stat-bar-fill stat-bar-hp" style="width: ${hpPct}%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold mb-1">
+              <span class="flex items-center gap-1.5 text-sky-400 uppercase tracking-wider text-[11px]">
+                <iconify-icon icon="game-icons:breastplate" class="icon-armor"></iconify-icon>
+                <span>ARMADURA</span>
+                ${armorOverflow ? '<span class="px-1.5 py-0.2 rounded text-[9px] bg-[#241e14] text-[#c8aa6e] border border-[#c8aa6e]/40">OVERFLOW</span>' : ''}
+              </span>
+              <span class="font-mono font-extrabold text-xs sm:text-sm ${armorOverflow ? 'gold-title' : 'app-title'}">
+                ${pet.armor} <span class="opacity-50">/ ${pet.maxArmor}</span>
+              </span>
+            </div>
+            <div class="stat-bar-track h-2.5 rounded-full">
+              <div class="stat-bar-fill stat-bar-armor" style="width: ${armorPct}%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold mb-1">
+              <span class="flex items-center gap-1.5 text-indigo-400 uppercase tracking-wider text-[11px]">
+                <iconify-icon icon="game-icons:crystal-bars" class="icon-mana"></iconify-icon>
+                <span>MANA</span>
+                ${manaOverflow ? '<span class="px-1.5 py-0.2 rounded text-[9px] bg-[#241e14] text-[#c8aa6e] border border-[#c8aa6e]/40">OVERFLOW</span>' : ''}
+              </span>
+              <span class="font-mono font-extrabold text-xs sm:text-sm ${manaOverflow ? 'gold-title' : 'app-title'}">
+                ${pet.mana} <span class="opacity-50">/ ${pet.maxMana}</span>
+              </span>
+            </div>
+            <div class="stat-bar-track h-2.5 rounded-full">
+              <div class="stat-bar-fill stat-bar-mana" style="width: ${manaPct}%"></div>
+            </div>
+          </div>
+        </div>
+
+        ${bottomActionsHtml}
+      </article>
+    `;
+  }
+
+  function renderPetsTab() {
+    const grid = document.getElementById('pets-grid');
+    const emptyState = document.getElementById('empty-pets-state');
+    const emptyTitle = document.getElementById('empty-pets-title');
+    const emptySub = document.getElementById('empty-pets-subtitle');
+    const countPill = document.getElementById('pets-count-pill');
+    const searchInput = document.getElementById('pets-search-input');
+    const clearBtn = document.getElementById('pets-clear-search-btn');
+
+    recalculateAllPets(state);
+    const allPets = Array.isArray(state.pets) ? state.pets : [];
+    const q = (state.petsSearchQuery || '').trim().toLowerCase();
+
+    if (searchInput && document.activeElement !== searchInput) {
+      searchInput.value = state.petsSearchQuery || '';
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !q);
+      clearBtn.classList.toggle('flex', Boolean(q));
+    }
+
+    const charsById = {};
+    for (const c of state.characters || []) {
+      if (c && c.id) charsById[c.id] = c;
+    }
+
+    const filtered = allPets.filter((p) => {
+      if (!p) return false;
+      if (!q) return true;
+      const nameStr = String(p.name || '').toLowerCase();
+      const speciesStr = String(p.species || '').toLowerCase();
+      const ownerName = p.ownerCharId && charsById[p.ownerCharId]
+        ? String(charsById[p.ownerCharId].name || '').toLowerCase()
+        : '';
+      return nameStr.includes(q) || speciesStr.includes(q) || ownerName.includes(q);
+    });
+
+    if (countPill) {
+      countPill.textContent = `${filtered.length} / ${allPets.length} PET(S)`;
+    }
+
+    if (!grid || !emptyState) return;
+
+    if (filtered.length === 0) {
+      grid.innerHTML = '';
+      grid.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+      emptyState.classList.add('flex');
+      if (emptyTitle) {
+        emptyTitle.textContent = q ? 'NENHUM PET ENCONTRADO' : 'NENHUM PET CADASTRADO';
+      }
+      if (emptySub) {
+        emptySub.textContent = q
+          ? `Nenhum companheiro corresponde à busca "${state.petsSearchQuery}".`
+          : (isEffectiveMaster()
+              ? 'Clique em "Novo Pet" para cadastrar companheiros com múltiplas passivas, ativas e supremas.'
+              : 'O Mestre ainda não cadastrou companheiros nesta sala.');
+      }
+      return;
+    }
+
+    emptyState.classList.add('hidden');
+    emptyState.classList.remove('flex');
+    grid.classList.remove('hidden');
+    grid.innerHTML = filtered.map((pet) => buildPetCardHtml(pet)).join('');
   }
 
   // ---------------------------------------------------------------------------
@@ -2656,6 +3310,8 @@
       renderShopTab();
     } else if (active === 'bestiary') {
       renderBestiaryTab();
+    } else if (active === 'pets') {
+      renderPetsTab();
     } else if (active === 'quests') {
       renderQuestsTab();
     } else if (active === 'skill-trees') {
@@ -2768,6 +3424,8 @@
       state.activeBuffsNerfsCharId = null;
     }
     if (id === 'modal-char-sheet') state.activeSheetCharId = null;
+    if (id === 'modal-pet-sheet') state.activePetSheetId = null;
+    if (id === 'modal-pet-form') state.editingPetId = null;
     if (id === 'modal-char-inventory') state.activeInventoryCharId = null;
     if (id === 'modal-skill-tree') {
       state.activeSkillTreeModalCharId = null;
@@ -2831,7 +3489,7 @@
     const resModal = document.getElementById('modal-resistances');
     if (state.activeResistanceCharId || isModalElementOpen(resModal)) {
       const resCharId = state.activeResistanceCharId || document.getElementById('single-res-char-id')?.value;
-      const char = state.characters.find((c) => c.id === resCharId);
+      const char = findCombatEntityById(resCharId, state);
       if (char) {
         state.activeResistanceCharId = char.id;
         renderResistancesPanelContent(char);
@@ -2843,7 +3501,7 @@
     const bnModal = document.getElementById('modal-buffs-nerfs');
     if (state.activeBuffsNerfsCharId || isModalElementOpen(bnModal)) {
       const bnCharId = state.activeBuffsNerfsCharId || document.getElementById('buffs-nerfs-char-id')?.value;
-      const char = state.characters.find((c) => c.id === bnCharId);
+      const char = findCombatEntityById(bnCharId, state);
       if (char) {
         state.activeBuffsNerfsCharId = char.id;
         renderBuffsNerfsModalContent(char);
@@ -2857,6 +3515,23 @@
       const char = state.characters.find((c) => c.id === sheetCharId);
       if (char) renderCharacterSheetModalContent(char);
       else closeModal('modal-char-sheet');
+    }
+    const petSheetModal = document.getElementById('modal-pet-sheet');
+    if (state.activePetSheetId || isModalElementOpen(petSheetModal)) {
+      const petId = state.activePetSheetId;
+      const pet = (state.pets || []).find((p) => p && p.id === petId);
+      if (pet && typeof renderPetSheetModalContent === 'function') {
+        renderPetSheetModalContent(pet);
+      } else {
+        closeModal('modal-pet-sheet');
+      }
+    }
+    const petFormModal = document.getElementById('modal-pet-form');
+    if (isModalElementOpen(petFormModal)) {
+      const petFormId = document.getElementById('pet-form-id')?.value;
+      if (petFormId && !(state.pets || []).some((p) => p && p.id === petFormId)) {
+        closeModal('modal-pet-form');
+      }
     }
     const invModal = document.getElementById('modal-char-inventory');
     if (state.activeInventoryCharId || isModalElementOpen(invModal)) {

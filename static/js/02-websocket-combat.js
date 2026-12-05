@@ -830,13 +830,22 @@
               state.races = buildDefaultRacesTemplate();
             }
             if (Array.isArray(data.characters)) {
-              state.characters = data.characters;
+              state.characters = data.characters.filter((c) => c && !c.isPet);
               state.characters.forEach(recalculateCharacterDerived);
             }
+            if (Array.isArray(data.pets)) {
+              state.pets = data.pets;
+            }
+            recalculateAllPets(state);
             if (Array.isArray(data.npcs)) state.npcs = data.npcs;
             if (Array.isArray(data.escrowSales)) state.escrowSales = data.escrowSales;
             if (Array.isArray(data.bestiary)) state.bestiary = data.bestiary;
-            if (data.battle) state.battle = data.battle;
+            if (data.battle) {
+              state.battle = data.battle;
+              if (!(state.battle.isActive || state.battle.active)) {
+                state.fichasOnlyInBattle = false;
+              }
+            }
             if (data.table) state.table = data.table;
             if (data.table_view && typeof applyServerMesaView === 'function') {
               applyServerMesaView(data.table_view);
@@ -856,6 +865,8 @@
             if (Array.isArray(data.toasts)) {
               for (const t of data.toasts) showToast(t);
             }
+          } else if (data.type === 'pet_error' && data.message) {
+            showToast(data.message, 'warning');
           } else if (data.type === 'toast' && data.message) {
             showToast(data.message);
           }
@@ -891,6 +902,7 @@
     catalog: 'CATÁLOGO DE ITENS',
     shop: 'LOJA & MERCADORES',
     bestiary: 'BESTIÁRIO',
+    pets: 'PETS',
     quests: 'MISSÕES',
     'skill-trees': 'ÁRVORE DE HABILIDADES',
     admin: 'ADMINISTRAÇÃO',
@@ -1014,6 +1026,7 @@
     const canSeeAllBestiary = isEffectiveMaster() || hasPermission('bestiary_view_hidden') || hasPermission('bestiary_manage');
     const visibleBestiary = canSeeAllBestiary ? (state.bestiary || []) : (state.bestiary || []).filter((b) => b.reveladoParaJogadores);
     setTxt('badge-bestiary-count', String(visibleBestiary.length));
+    setTxt('badge-pets-count', String((state.pets || []).length));
 
     const combatDot = document.getElementById('combat-nav-dot');
     if (combatDot) {
@@ -1496,9 +1509,12 @@
     const b = st.battle;
     if (!b || !b.isActive || !Array.isArray(b.orderIds) || b.orderIds.length === 0) return;
 
-    // Personagens mortos (0 HP) PERMANECEM na fila. Removemos apenas se o personagem foi excluído do jogo.
-    const existingIds = new Set((st.characters || []).map((c) => c.id));
-    const newOrder = b.orderIds.filter((id) => existingIds.has(id));
+    // Personagens mortos (0 HP) PERMANECEM na fila. Pets nunca entram na fila.
+    const petIds = new Set((st.pets || []).map((p) => p && p.id).filter(Boolean));
+    const existingIds = new Set(
+      (st.characters || []).filter((c) => c && !c.isPet && !petIds.has(c.id)).map((c) => c.id)
+    );
+    const newOrder = b.orderIds.filter((id) => existingIds.has(id) && !petIds.has(id));
 
     if (newOrder.length !== b.orderIds.length) {
       b.orderIds = newOrder;
@@ -1515,29 +1531,45 @@
 
   function adjustCharacterPa(charId, delta) {
     commitMutation((st) => {
-      const char = st.characters.find((c) => c.id === charId);
-      if (!char || !canAdjustPa(char)) return false;
+      const target = findCombatEntityById(charId, st);
+      if (!target || !canAdjustPa(target)) return false;
 
-      const penalty = calculateCombatantPaPenalty(char);
-      const baseMax = Math.max(1, Number(char.baseMaxPa || 3));
-      const maxAvailable = Math.max(0, baseMax - penalty);
+      const penalty = calculateCombatantPaPenalty(target);
+      const defaultPa = target.isPet ? 2 : 3;
+      const baseMax = Math.max(0, Number(target.maxPa ?? target.baseMaxPa ?? defaultPa));
+      const maxAvailable = target.isPet
+        ? Math.max(0, Number(target.maxPa ?? baseMax))
+        : Math.max(0, Math.max(1, Number(target.baseMaxPa || 3)) - penalty);
 
-      const cur = Number(char.pa ?? maxAvailable);
-      char.pa = Math.max(0, Math.min(maxAvailable, cur + delta));
+      const cur = Number(target.pa ?? maxAvailable);
+      target.pa = Math.max(0, Math.min(maxAvailable, cur + delta));
       return true;
     });
   }
 
   function sanitizeBattleOrder() {
     const battle = getBattleState();
+    const petIds = new Set((state.pets || []).map((p) => p && p.id).filter(Boolean));
+    if (Array.isArray(battle.turnOrder)) {
+      battle.turnOrder = battle.turnOrder.filter(
+        (item) => (typeof item === 'string' ? !petIds.has(item) : item && !item.isPet && !petIds.has(item.id))
+      );
+    }
+    if (Array.isArray(battle.participantsOrder)) {
+      battle.participantsOrder = battle.participantsOrder.filter(
+        (p) => p && !p.isPet && !petIds.has(p.id)
+      );
+    }
     if (!battle.isActive || battle.orderIds.length === 0) return false;
 
-    // Personagens mortos (0 HP) PERMANECEM na fila. Removemos apenas se o personagem foi excluído do jogo.
-    const existingCharIds = new Set((state.characters || []).map((c) => c.id));
+    // Personagens mortos (0 HP) PERMANECEM na fila. Pets nunca entram na fila.
+    const existingCharIds = new Set(
+      (state.characters || []).filter((c) => c && !c.isPet && !petIds.has(c.id)).map((c) => c.id)
+    );
     const originalLength = battle.orderIds.length;
     const currentActingId = battle.orderIds[battle.currentTurnIndex % battle.orderIds.length];
 
-    battle.orderIds = battle.orderIds.filter((id) => existingCharIds.has(id));
+    battle.orderIds = battle.orderIds.filter((id) => existingCharIds.has(id) && !petIds.has(id));
     if (battle.orderIds.length === 0) {
       battle.isActive = false;
       battle.roundNumber = 1;
@@ -1954,6 +1986,7 @@
                 orderIds: [],
                 turnCounts: {},
               };
+              state.fichasOnlyInBattle = false;
               if (typeof exitMesaBattleClient === 'function') {
                 exitMesaBattleClient(st);
               }
@@ -1978,12 +2011,14 @@
   function openBattleOrderModal() {
     if (!isEffectiveMaster() && !hasPermission('combat_manage_battle') && !hasPermission('combat_edit_order')) return;
     const battle = getBattleState();
-    const existingIds = new Set((state.characters || []).map((c) => c.id));
+    const petIds = new Set((state.pets || []).map((p) => p && p.id).filter(Boolean));
+    const validCombatants = (state.characters || []).filter((c) => c && !c.isPet && !petIds.has(c.id));
+    const existingIds = new Set(validCombatants.map((c) => c.id));
     if (battle.isActive && battle.orderIds.length > 0) {
-      battleOrderWorkingQueue = battle.orderIds.filter((id) => existingIds.has(id));
+      battleOrderWorkingQueue = battle.orderIds.filter((id) => existingIds.has(id) && !petIds.has(id));
     } else {
       battleOrderWorkingQueue = [];
-      (state.characters || []).filter((c) => Number(c.hp || 0) > 0 && !c.isDead).forEach((c) => {
+      validCombatants.filter((c) => Number(c.hp || 0) > 0 && !c.isDead).forEach((c) => {
         const maxTurns = c.isEnemy ? Math.max(1, Number(c.turnsPerRound || 1)) : 1;
         for (let i = 0; i < maxTurns; i++) {
           battleOrderWorkingQueue.push(c.id);
@@ -2011,8 +2046,10 @@
     const queueCountEl = document.getElementById('battle-queue-count');
     if (!availableContainer || !queueContainer) return;
 
+    const petIds = new Set((state.pets || []).map((p) => p && p.id).filter(Boolean));
     const countInQueue = (charId) => battleOrderWorkingQueue.filter((x) => x === charId).length;
     const availableChars = (state.characters || []).filter((c) => {
+      if (!c || c.isPet || petIds.has(c.id)) return false;
       if (Number(c.hp || 0) <= 0 || c.isDead) return false;
       const maxTurns = c.isEnemy ? Math.max(1, Number(c.turnsPerRound || 1)) : 1;
       return countInQueue(c.id) < maxTurns;
@@ -2523,5 +2560,21 @@
       }
       }
     }
+  }
+
+  function dispatchPetAction(type, payload = {}, localFallbackMutator = null, auditInfo = null) {
+    if (state.wsConnected && state.ws && state.ws.readyState === WebSocket.OPEN) {
+      try {
+        state.ws.send(JSON.stringify({ type, ...payload }));
+        return true;
+      } catch (err) {
+        console.warn('[CMrpg] Falha ao enviar evento de Pet via WS:', err);
+      }
+    }
+    if (typeof localFallbackMutator === 'function') {
+      commitMutation(localFallbackMutator, auditInfo);
+      return true;
+    }
+    return false;
   }
 

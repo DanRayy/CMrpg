@@ -401,10 +401,10 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
         assert sync["table"]["sizes"]["char_default_1"] == {"w": 72, "h": 96}
         assert sync["table"]["sizes"]["char_default_2"] == {"w": 420, "h": 468}
 
-        # Static asset query string must be v1.17.7
+        # Static asset query string must be v1.19.0
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.17.7" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.17.7" in resp.text
+        assert "js/01-core-state.js?v=1.19.0" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.19.0" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.17.7' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.17.7' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.17.7' in resp_html.text
+    assert 'styles.css?v=1.19.0' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.19.0' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.19.0' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -1495,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1546,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1583,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1601,7 +1601,7 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
@@ -1621,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1809,7 +1809,7 @@ def test_v1_17_1_reflective_cards_3d_spring_tilt_and_bevel(tmp_path: Path) -> No
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53051))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_html = client.get("/")
     assert 'id="pref-card-tilt-toggle"' in resp_html.text
@@ -1856,7 +1856,7 @@ def test_v1_17_5_modal_open_close_transitions(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53052))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_css = client.get("/styles.css")
     assert resp_css.status_code == 200
@@ -1890,7 +1890,7 @@ def test_v1_17_6_sliding_tooltips_and_default_tilt_half_degree(tmp_path: Path) -
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53053))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     resp_html = client.get("/")
     assert resp_html.status_code == 200
@@ -1933,7 +1933,7 @@ def test_v1_17_7_optional_subclass_effect_keeps_both_base_class_effects(tmp_path
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53054))
 
-    assert main.app.version == "1.17.7"
+    assert main.app.version == "1.19.0"
 
     classes_catalog = [
         {
@@ -2004,6 +2004,301 @@ def test_v1_17_7_optional_subclass_effect_keeps_both_base_class_effects(tmp_path
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert 'value="NONE"' in resp_js4.text
     assert "syncPairedSubclassSlotRadios" in resp_js4.text
+
+
+def test_v1_19_0_pets_link_lock_theft_unlink_and_force_unlink(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client_master = TestClient(main.app, client=("127.0.0.1", 54010))
+    client_p1 = TestClient(main.app, client=("26.99.88.77", 54011))
+    client_p2 = TestClient(main.app, client=("26.99.88.78", 54012))
+
+    with (
+        client_master.websocket_connect("/ws") as ws_m,
+        client_p1.websocket_connect("/ws") as ws_p1,
+        client_p2.websocket_connect("/ws") as ws_p2,
+    ):
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+
+        # 1. Jogador comum NÃO pode criar Pet
+        ws_p1.send_json({"type": "PET_CREATE", "pet": {"name": "Forjado"}})
+        err_create = _drain_until_type(ws_p1, "pet_error")
+        assert err_create["code"] == "FORBIDDEN"
+
+        # 2. Mestre cria um Pet bloqueado (lockedByMaster=True) e um Pet livre com 4 passivas (sem limite de 3), 2 ativas e 2 supremas
+        ws_m.send_json(
+            {
+                "type": "PET_CREATE",
+                "pet": {
+                    "id": "pet_locked_1",
+                    "name": "Fênix Real",
+                    "species": "Ave Solar",
+                    "lockedByMaster": True,
+                    "baseMaxHp": 100,
+                },
+            }
+        )
+        sync_1 = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        assert any(p["id"] == "pet_locked_1" and p["lockedByMaster"] is True for p in sync_1["pets"])
+
+        ws_m.send_json(
+            {
+                "type": "PET_CREATE",
+                "pet": {
+                    "id": "pet_wolf_1",
+                    "name": "Fenrir",
+                    "species": "Lobo das Cinzas",
+                    "lockedByMaster": False,
+                    "baseMaxHp": 60,
+                    "baseAttack": 10,
+                    "baseArcana": 8,
+                    "baseDefense": 4,
+                    "passives": [
+                        {"id": "pk1", "name": "Pelo Espesso", "enabled": True, "effects": [{"targetStat": "DEFESA", "modifierType": "FLAT", "value": 2}]},
+                        {"id": "pk2", "name": "Faro Aguçado", "enabled": True, "effects": [{"targetStat": "ATAQUE", "modifierType": "FLAT", "value": 3}]},
+                        {"id": "pk3", "name": "Sangue Lupino", "enabled": True, "effects": [{"targetStat": "VIDA", "modifierType": "FLAT", "value": 10}]},
+                        {"id": "pk4", "name": "Uivo Astral", "enabled": True, "effects": [{"targetStat": "ARCANA", "modifierType": "FLAT", "value": 5}]},
+                    ],
+                    "actives": [
+                        {"id": "ak1", "name": "Mordida", "description": "Ataque feroz"},
+                        {"id": "ak2", "name": "Investida", "description": "Avança no alvo"},
+                    ],
+                    "supremes": [
+                        {"id": "sk1", "name": "Eclipse Lupino", "charges": "2"},
+                        {"id": "sk2", "name": "Fúria Ancestral", "charges": "3"},
+                    ],
+                },
+            }
+        )
+        sync_2 = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        wolf_free = next(p for p in sync_2["pets"] if p["id"] == "pet_wolf_1")
+        # Sem dono: aplica apenas as 4 passivas (todas ativas, sem limite de 3!)
+        assert len(wolf_free["passives"]) == 4
+        assert len(wolf_free["actives"]) == 2
+        assert len(wolf_free["supremes"]) == 2
+        assert wolf_free["maxHp"] == 70  # 60 + 10
+        assert wolf_free["attack"] == 13  # 10 + 3
+        assert wolf_free["arcana"] == 13  # 8 + 5
+        assert wolf_free["defense"] == 6  # 4 + 2
+
+        # 3. Bloqueio pelo Mestre impede PET_LINK por jogador
+        ws_p1.send_json({"type": "PET_LINK", "petId": "pet_locked_1"})
+        err_locked = _drain_until_type(ws_p1, "pet_error")
+        assert err_locked["code"] == "PET_LOCKED_BY_MASTER"
+
+        # 4. Jogador 1 vincula Fenrir (PET_LINK)
+        ws_p1.send_json({"type": "PET_LINK", "petId": "pet_wolf_1"})
+        sync_link_p1 = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        wolf_linked = next(p for p in sync_link_p1["pets"] if p["id"] == "pet_wolf_1")
+        assert wolf_linked["ownerCharId"] == "char_default_1"
+
+        # 5. Jogador 2 tenta roubar Fenrir -> bloqueado! E tenta desvincular -> bloqueado!
+        ws_p2.send_json({"type": "PET_LINK", "petId": "pet_wolf_1"})
+        err_steal = _drain_until_type(ws_p2, "pet_error")
+        assert err_steal["code"] == "PET_ALREADY_IN_USE"
+
+        ws_p2.send_json({"type": "PET_UNLINK", "petId": "pet_wolf_1"})
+        err_unlink_other = _drain_until_type(ws_p2, "pet_error")
+        assert err_unlink_other["code"] == "FORBIDDEN"
+
+        # 6. Se Jogador 1 vincular um segundo Pet, o anterior (Fenrir) é desvinculado automaticamente
+        ws_m.send_json(
+            {
+                "type": "PET_CREATE",
+                "pet": {"id": "pet_raven_2", "name": "Muninn", "species": "Corvo Arcano", "baseMaxHp": 45},
+            }
+        )
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+
+        ws_p1.send_json({"type": "PET_LINK", "petId": "pet_raven_2"})
+        sync_swap = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        assert next(p for p in sync_swap["pets"] if p["id"] == "pet_wolf_1")["ownerCharId"] is None
+        assert next(p for p in sync_swap["pets"] if p["id"] == "pet_raven_2")["ownerCharId"] == "char_default_1"
+
+        # 7. Jogador 2 vincula Fenrir (agora livre); Jogador 1 desvincula Muninn (PET_UNLINK)
+        ws_p2.send_json({"type": "PET_LINK", "petId": "pet_wolf_1"})
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+
+        ws_p1.send_json({"type": "PET_UNLINK", "petId": "pet_raven_2"})
+        sync_unlink_own = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        assert next(p for p in sync_unlink_own["pets"] if p["id"] == "pet_raven_2")["ownerCharId"] is None
+
+        # 8. Mestre usa PET_FORCE_UNLINK em Fenrir (vinculado a Jogador 2) -> libera e registra em auditLog
+        ws_m.send_json({"type": "PET_FORCE_UNLINK", "petId": "pet_wolf_1"})
+        sync_force = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+        assert next(p for p in sync_force["pets"] if p["id"] == "pet_wolf_1")["ownerCharId"] is None
+        assert any(a.get("actionType") == "PET_FORCE_UNLINK" for a in sync_force["auditLog"])
+
+        # 9. Se um Pet está vinculado e o Mestre edita ativando lockedByMaster=True -> desvincula automaticamente
+        ws_p1.send_json({"type": "PET_LINK", "petId": "pet_wolf_1"})
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        _drain_until_type(ws_p2, "state_sync")
+
+        ws_m.send_json({"type": "PET_UPDATE", "petId": "pet_wolf_1", "pet": {"lockedByMaster": True}})
+        sync_lock_edit = _drain_until_type(ws_m, "state_sync")
+        wolf_locked_now = next(p for p in sync_lock_edit["pets"] if p["id"] == "pet_wolf_1")
+        assert wolf_locked_now["lockedByMaster"] is True
+        assert wolf_locked_now["ownerCharId"] is None
+
+
+def test_v1_19_0_pet_growth_formula_on_link_and_level_up(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client_master = TestClient(main.app, client=("127.0.0.1", 54020))
+    client_p1 = TestClient(main.app, client=("26.99.88.77", 54021))
+
+    with client_master.websocket_connect("/ws") as ws_m, client_p1.websocket_connect("/ws") as ws_p1:
+        init_sync = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+
+        # Ajusta char_default_1 para Nível 5
+        chars = copy.deepcopy(init_sync["characters"])
+        c1 = next(c for c in chars if c["id"] == "char_default_1")
+        c1["level"] = 5
+        ws_m.send_json({"type": "update_state", "characters": chars})
+        _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+
+        # Cria Pet base (HP 60, ATK 10, ARC 8, DEF 4)
+        ws_m.send_json(
+            {
+                "type": "PET_CREATE",
+                "pet": {
+                    "id": "pet_growth_test",
+                    "name": "Ignis",
+                    "species": "Salamandra",
+                    "baseMaxHp": 60,
+                    "baseAttack": 10,
+                    "baseArcana": 8,
+                    "baseDefense": 4,
+                },
+            }
+        )
+        sync_base = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        pet_base = next(p for p in sync_base["pets"] if p["id"] == "pet_growth_test")
+        assert pet_base["maxHp"] == 60
+        assert pet_base["hp"] == 60
+        assert pet_base["attack"] == 10
+        assert pet_base["arcana"] == 8
+        assert pet_base["defense"] == 4
+
+        # Vincula ao personagem de Nível 5:
+        # HP: 60 + round(2.2 * 5) = 71 | ATK: 10 + round(0.5 * 5) = 12 | ARC: 8 + round(3.4 * 5) = 25 | DEF: 4 + round(0.8 * 5) = 8
+        ws_p1.send_json({"type": "PET_LINK", "petId": "pet_growth_test"})
+        sync_lvl5 = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        pet_lvl5 = next(p for p in sync_lvl5["pets"] if p["id"] == "pet_growth_test")
+        assert pet_lvl5["maxHp"] == 71
+        assert pet_lvl5["hp"] == 71
+        assert pet_lvl5["attack"] == 12
+        assert pet_lvl5["arcana"] == 25
+        assert pet_lvl5["defense"] == 8
+
+        # Reduz HP do Pet para 35/71 e sobe o dono para Nível 10:
+        # HP: 60 + round(2.2 * 10) = 82 | ATK: 10 + round(0.5 * 10) = 15 | ARC: 8 + round(3.4 * 10) = 42 | DEF: 4 + round(0.8 * 10) = 12
+        pets_mod = copy.deepcopy(sync_lvl5["pets"])
+        pets_mod[0]["hp"] = 35
+        ws_p1.send_json({"type": "update_state", "pets": pets_mod})
+        sync_dmg = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        assert sync_dmg["pets"][0]["hp"] == 35
+
+        chars_lvl10 = copy.deepcopy(sync_dmg["characters"])
+        next(c for c in chars_lvl10 if c["id"] == "char_default_1")["level"] = 10
+        ws_m.send_json({"type": "update_state", "characters": chars_lvl10})
+        sync_lvl10 = _drain_until_type(ws_m, "state_sync")
+        _drain_until_type(ws_p1, "state_sync")
+        pet_lvl10 = next(p for p in sync_lvl10["pets"] if p["id"] == "pet_growth_test")
+        assert pet_lvl10["maxHp"] == 82
+        assert pet_lvl10["attack"] == 15
+        assert pet_lvl10["arcana"] == 42
+        assert pet_lvl10["defense"] == 12
+        assert pet_lvl10["hp"] == round((35 / 71) * 82)
+        assert pet_lvl10["hp"] <= pet_lvl10["maxHp"]
+
+
+def test_v1_19_0_pets_never_enter_turn_order_and_ui_contracts(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client_master = TestClient(main.app, client=("127.0.0.1", 54030))
+
+    with client_master.websocket_connect("/ws") as ws_m:
+        init_sync = _drain_until_type(ws_m, "state_sync")
+        ws_m.send_json(
+            {
+                "type": "PET_CREATE",
+                "pet": {
+                    "id": "pet_battle_check",
+                    "name": "Sombra",
+                    "species": "Pantera",
+                    "ownerCharId": "char_default_1",
+                },
+            }
+        )
+        sync_pet = _drain_until_type(ws_m, "state_sync")
+
+        # Tenta injetar o Pet na fila de turnos (orderIds, turnOrder, participantsOrder) e em characters
+        forged_battle = copy.deepcopy(sync_pet["battle"])
+        forged_battle["isActive"] = True
+        forged_battle["orderIds"] = ["char_default_1", "pet_battle_check", "char_enemy_test_1"]
+        forged_battle["turnOrder"] = ["char_default_1", "pet_battle_check"]
+        forged_battle["participantsOrder"].append({"id": "pet_battle_check", "name": "Sombra", "isPet": True})
+        forged_chars = copy.deepcopy(sync_pet["characters"]) + [{"id": "pet_battle_check", "name": "Sombra", "isPet": True}]
+
+        ws_m.send_json({"type": "update_state", "battle": forged_battle, "characters": forged_chars})
+        sync_battle = _drain_until_type(ws_m, "state_sync")
+
+        assert "pet_battle_check" not in sync_battle["battle"].get("orderIds", [])
+        assert "pet_battle_check" not in sync_battle["battle"].get("turnOrder", [])
+        assert all(p.get("id") != "pet_battle_check" for p in sync_battle["battle"].get("participantsOrder", []))
+        assert all(c.get("id") != "pet_battle_check" for c in sync_battle["characters"])
+        assert "pet_battle_check" not in sync_battle["table"]["positions"]
+
+    # Verifica contratos de HTML/JS: Aba Pets abaixo de Bestiário, switch lockedByMaster, filtro em Fichas (ausente em Mesa) e botão Pet na ficha
+    html = client_master.get("/").text
+    assert 'styles.css?v=1.19.0' in html
+    assert 'js/06-events-init.js?v=1.19.0' in html
+    bestiary_nav_pos = html.index('data-nav-tab="bestiary"')
+    pets_nav_pos = html.index('data-tab="pets"')
+    quests_nav_pos = html.index('data-nav-tab="quests"')
+    assert bestiary_nav_pos < pets_nav_pos < quests_nav_pos
+    assert 'icon="game-icons:wolf-head"' in html
+    assert 'id="tab-pets"' in html
+    assert 'id="modal-pet-form"' in html
+    assert 'id="pet-locked-by-master"' in html
+    assert "Impedir que jogadores usem este pet" in html
+
+    # Botão de filtro de batalha exclusivamente em #tab-characters (não em #tab-mesa)
+    mesa_sec = html.split('id="tab-mesa"')[1].split('id="tab-characters"')[0]
+    chars_sec = html.split('id="tab-characters"')[1].split('id="tab-catalog"')[0]
+    assert "Mostrar apenas fichas em batalha" not in mesa_sec
+    assert 'data-tooltip="Mostrar apenas fichas em batalha"' in chars_sec
+    assert 'id="btn-fichas-battle-filter"' in chars_sec
+
+    js4 = client_master.get("/js/04-modals-character-buffs.js").text
+    assert "sheet-open-pet" in js4
+    assert "openPetSheetModal" in js4
 
 
 

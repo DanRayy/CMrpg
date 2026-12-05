@@ -56,18 +56,18 @@
       notesAutoSaveTimer = null;
     }
     if (!currentNotesCharId) return;
-    const char = state.characters.find((c) => c.id === currentNotesCharId);
+    const char = findCombatEntityById(currentNotesCharId, state);
     if (!char) return;
-    const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+    const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
     if (!canEdit) return;
 
     flushCurrentTabContent();
 
     commitMutation(
       (st) => {
-        const target = st.characters.find((c) => c.id === currentNotesCharId);
+        const target = findCombatEntityById(currentNotesCharId, st);
         if (!target) return false;
-        const permitted = isEffectiveMaster() || isCharacterOwner(target);
+        const permitted = isEffectiveMaster() || isCharacterOwner(target) || isPetOwner(target, st);
         if (!permitted) return false;
 
         target.notesPages = JSON.parse(JSON.stringify(currentNotesPages));
@@ -153,8 +153,8 @@
   }
 
   function openNewNotePageModal() {
-    const char = state.characters.find((c) => c.id === currentNotesCharId);
-    const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+    const char = findCombatEntityById(currentNotesCharId, state);
+    const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
     if (!canEdit) return;
 
     flushCurrentTabContent();
@@ -185,8 +185,8 @@
 
   function handleNewNotePageSubmit(e) {
     if (e) e.preventDefault();
-    const char = state.characters.find((c) => c.id === currentNotesCharId);
-    const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+    const char = findCombatEntityById(currentNotesCharId, state);
+    const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
     if (!canEdit) return;
 
     const input = document.getElementById('new-note-page-name-input');
@@ -412,8 +412,8 @@
     const editor = document.getElementById('notes-content-editor');
     editor?.addEventListener('click', (e) => {
       if (e.target && e.target.classList.contains('note-checkbox')) {
-        const char = state.characters.find((c) => c.id === currentNotesCharId);
-        const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+        const char = findCombatEntityById(currentNotesCharId, state);
+        const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
         if (!canEdit) {
           e.preventDefault();
           return;
@@ -482,8 +482,8 @@
     // Delegação de eventos nas abas (troca, renomear, excluir)
     const tabsContainer = document.getElementById('notes-tabs-container');
     tabsContainer?.addEventListener('click', (e) => {
-      const char = state.characters.find((c) => c.id === currentNotesCharId);
-      const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+      const char = findCombatEntityById(currentNotesCharId, state);
+      const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
 
       const tabBtn = e.target.closest('[data-notes-tab-id]');
       if (tabBtn) {
@@ -584,11 +584,11 @@
   }
 
   function openNotesModal(charId) {
-    const char = state.characters.find((c) => c.id === charId);
+    const char = findCombatEntityById(charId, state);
     if (!char) return;
 
     currentNotesCharId = charId;
-    const canEdit = isEffectiveMaster() || isCharacterOwner(char);
+    const canEdit = isEffectiveMaster() || isCharacterOwner(char) || isPetOwner(char);
 
     document.getElementById('notes-char-name').textContent = char.name;
     const badge = document.getElementById('notes-permission-badge');

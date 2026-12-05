@@ -733,6 +733,280 @@ def compute_character_derived_stats(
     }
 
 
+def compute_pet_derived_stats(
+    pet: Dict[str, Any],
+    state: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Calcula os atributos finais de um Pet combinando:
+    1. Atributos base do Pet (`baseMaxHp`, `baseAttack`, `baseArcana`, `baseDefense`, `baseMaxArmor`, `baseMaxMana`, etc.)
+    2. Bônus automáticos de crescimento ao estar vinculado a um personagem válido (`ownerCharId`) de nível `L >= 1`:
+       - Bônus de HP Máximo: round(2.2 * L)
+       - Bônus de Dano (`attack`): round(0.5 * L)
+       - Bônus de Arcana (`arcana`): round(3.4 * L)
+       - Bônus de Defesa (`defense`): round(0.8 * L)
+    3. Modificadores de Buffs/Nerfs ativos e Habilidades (Passivas, Ativas e Supremas ilimitadas com `enabled != False`).
+    Ajusta proporcionalmente `hp` quando `maxHp` muda por vínculo ou subida de nível, mantendo `hp <= maxHp` (exceto se já estiver em overflow manual explícito, ou limitando ao novo maxHp conforme a regra).
+    """
+    room_settings = (state or {}).get("room") or {}
+    precedence = room_settings.get("statModifierPrecedence", "FLAT_FIRST")
+    rounding_mode = room_settings.get("roundingMode", "ROUND_DOWN")
+
+    owner_id = str(pet.get("ownerCharId") or "").strip()
+    owner_char: Optional[Dict[str, Any]] = None
+    if owner_id:
+        for ch in ((state or {}).get("characters") or []):
+            if isinstance(ch, dict) and not ch.get("isEnemy") and str(ch.get("id") or "").strip() == owner_id:
+                owner_char = ch
+                break
+
+    if owner_char is not None:
+        owner_level = max(1, int(owner_char.get("level", 1) or 1))
+        growth_hp = int(round(2.2 * owner_level))
+        growth_atk = int(round(0.5 * owner_level))
+        growth_arc = int(round(3.4 * owner_level))
+        growth_def = int(round(0.8 * owner_level))
+    else:
+        owner_level = 0
+        growth_hp = 0
+        growth_atk = 0
+        growth_arc = 0
+        growth_def = 0
+
+    flat_mods: Dict[str, float] = {k: 0.0 for k in VALID_EFFECT_TARGETS}
+    pct_mods: Dict[str, float] = {k: 0.0 for k in VALID_EFFECT_TARGETS}
+
+    def _apply_eff(eff_obj: Dict[str, Any]) -> None:
+        if not isinstance(eff_obj, dict):
+            return
+        t_stat = eff_obj.get("targetStat") or eff_obj.get("stat")
+        if t_stat == "RESISTENCIA_GERAL":
+            t_stat = "RES_GERAL"
+        elif t_stat == "ACUMULOS_GERAIS":
+            t_stat = "ACUMULO_GERAL"
+        if t_stat not in flat_mods:
+            return
+        try:
+            val = float(eff_obj.get("value", 0))
+        except (ValueError, TypeError):
+            val = 0.0
+        m_type = str(eff_obj.get("modifierType") or eff_obj.get("mode") or "FLAT").upper()
+        if m_type in ("PERCENT", "PERCENTUAL", "%"):
+            pct_mods[t_stat] += val
+        else:
+            flat_mods[t_stat] += val
+
+    # Buffs e Nerfs ativos do Pet
+    for bn in pet.get("buffsNerfs") or []:
+        if not isinstance(bn, dict):
+            continue
+        if bn.get("enabled") is False:
+            continue
+        is_perm = bool(bn.get("isPermanent", False)) or bool(bn.get("permanent", False)) or bn.get("duration") is None
+        dur = bn.get("duration")
+        if not is_perm and dur is not None:
+            try:
+                if int(dur) <= 0:
+                    continue
+            except (ValueError, TypeError):
+                pass
+        for mod in bn.get("modifiers") or []:
+            _apply_eff(mod)
+        if bn.get("paModifier") and not any(
+            isinstance(m, dict) and (m.get("targetStat") or m.get("stat")) == "PA"
+            for m in (bn.get("modifiers") or [])
+        ):
+            try:
+                flat_mods["PA"] += float(bn["paModifier"])
+            except (ValueError, TypeError):
+                pass
+
+    # Habilidades ilimitadas do Pet (passives, actives, supremes — sem limite de 3 passivas)
+    for skill_list_key in ("passives", "actives", "supremes"):
+        for sk in pet.get(skill_list_key) or []:
+            if not isinstance(sk, dict):
+                continue
+            if sk.get("enabled") is False:
+                continue
+            for eff in (sk.get("effects") or sk.get("modifiers") or []):
+                _apply_eff(eff)
+
+    base_attrs = pet.get("attributes") or {}
+    effective_attrs: Dict[str, Dict[str, Any]] = {}
+    for attr_name in CANONICAL_ATTRIBUTES:
+        b_val = int(base_attrs.get(attr_name, 8))
+        eff_val = max(
+            1,
+            compute_stat_with_modifiers(
+                b_val,
+                flat_mods[attr_name],
+                pct_mods[attr_name],
+                precedence,
+                rounding_mode,
+            ),
+        )
+        effective_attrs[attr_name] = {
+            "base": b_val,
+            "effective": eff_val,
+            "modifier": get_attribute_modifier(eff_val),
+            "autoSuccessDc": get_passive_auto_success_dc(eff_val),
+        }
+
+    base_max_hp = max(1, int(pet.get("baseMaxHp", pet.get("maxHp", 60))))
+    base_max_armor = max(0, int(pet.get("baseMaxArmor", pet.get("maxArmor", 0))))
+    base_max_mana = max(0, int(pet.get("baseMaxMana", pet.get("maxMana", 50))))
+    base_max_pa = max(0, int(pet.get("baseMaxPa", pet.get("maxPa", 2))))
+    raw_regen = pet.get("baseRegen", pet.get("manaRegen", pet.get("regen", 15)))
+    base_regen = float(raw_regen if raw_regen is not None else 15.0)
+    base_def = int(pet.get("baseDefense", pet.get("defense", 0)))
+    base_atk = int(pet.get("baseAttack", pet.get("attack", 0)))
+    base_arc = int(pet.get("baseArcana", pet.get("arcana", 0)))
+    base_san = int(pet.get("baseSantidade", pet.get("santidade", 0)))
+
+    scaled_base_hp = base_max_hp + growth_hp
+    scaled_base_atk = base_atk + growth_atk
+    scaled_base_arc = base_arc + growth_arc
+    scaled_base_def = base_def + growth_def
+
+    eff_max_hp = max(1, compute_stat_with_modifiers(scaled_base_hp, flat_mods["VIDA"], pct_mods["VIDA"], precedence, rounding_mode))
+    eff_max_armor = max(0, compute_stat_with_modifiers(base_max_armor, flat_mods["ARMADURA"], pct_mods["ARMADURA"], precedence, rounding_mode))
+    eff_max_mana = max(0, compute_stat_with_modifiers(base_max_mana, flat_mods["MANA"], pct_mods["MANA"], precedence, rounding_mode))
+    eff_max_pa = max(0, compute_stat_with_modifiers(base_max_pa, flat_mods["PA"], pct_mods["PA"], precedence, rounding_mode))
+    eff_regen = max(0, compute_stat_with_modifiers(base_regen, flat_mods["REGEN_MANA"], pct_mods["REGEN_MANA"], precedence, rounding_mode))
+    eff_regen_vida = max(0, apply_rounding(flat_mods["REGEN_VIDA"] + (eff_max_hp * (pct_mods["REGEN_VIDA"] / 100.0)), rounding_mode))
+    eff_regen_armadura = max(0, apply_rounding(flat_mods["REGEN_ARMADURA"] + (eff_max_armor * (pct_mods["REGEN_ARMADURA"] / 100.0)), rounding_mode))
+    eff_def = compute_stat_with_modifiers(scaled_base_def, flat_mods["DEFESA"], pct_mods["DEFESA"], precedence, rounding_mode)
+    eff_atk = compute_stat_with_modifiers(scaled_base_atk, flat_mods["ATAQUE"], pct_mods["ATAQUE"], precedence, rounding_mode)
+    eff_arc = compute_stat_with_modifiers(scaled_base_arc, flat_mods["ARCANA"], pct_mods["ARCANA"], precedence, rounding_mode)
+    eff_san = compute_stat_with_modifiers(base_san, flat_mods["SANTIDADE"], pct_mods["SANTIDADE"], precedence, rounding_mode)
+
+    base_elem_res = pet.get("elementalResistances") or {}
+    effective_elem_res: Dict[str, float] = {}
+    res_geral_bonus = float(flat_mods.get("RES_GERAL", 0.0)) + float(pct_mods.get("RES_GERAL", 0.0))
+    for ek in ELEMENTAL_RESISTANCE_TYPES:
+        b_er = float(base_elem_res.get(ek, 0.0))
+        t_key = f"RES_{ek}"
+        eff_er = b_er + float(flat_mods.get(t_key, 0.0)) + float(pct_mods.get(t_key, 0.0)) + res_geral_bonus
+        effective_elem_res[ek] = int(eff_er) if eff_er.is_integer() else round(eff_er, 1)
+
+    accumulation_stat_map = {
+        "Congelamento": "ACUMULO_CONGELAMENTO",
+        "Choque": "ACUMULO_CHOQUE",
+        "Sangramento": "ACUMULO_SANGRAMENTO",
+        "Chamas": "ACUMULO_CHAMAS",
+        "Veneno": "ACUMULO_VENENO",
+        "Atordoamento": "ACUMULO_ATORDOAMENTO",
+        "Cegueira": "ACUMULO_CEGUEIRA",
+    }
+    flat_acum_geral = float(flat_mods.get("ACUMULO_GERAL", 0.0))
+    pct_acum_geral = float(pct_mods.get("ACUMULO_GERAL", 0.0))
+
+    effective_resistances: Dict[str, Dict[str, Any]] = {}
+    pet_resistances = pet.get("resistances")
+    if not isinstance(pet_resistances, dict):
+        pet_resistances = {}
+        pet["resistances"] = pet_resistances
+
+    initial_resistances = (pet.get("initial") or {}).get("resistances") or {}
+    for r_name in STATUS_RESISTANCE_TYPES:
+        cur_entry = pet_resistances.get(r_name)
+        if not isinstance(cur_entry, dict):
+            cur_entry = {"current": 0, "max": 100}
+            pet_resistances[r_name] = cur_entry
+        init_max = initial_resistances.get(r_name, {}).get("max")
+        base_max = float(
+            init_max
+            if init_max is not None
+            else (
+                cur_entry.get("baseMax")
+                if cur_entry.get("baseMax") is not None
+                else (cur_entry.get("max") if cur_entry.get("max") is not None else 100.0)
+            )
+        )
+        cur_entry["baseMax"] = int(base_max)
+        t_stat = accumulation_stat_map.get(r_name)
+        indiv_flat = float(flat_mods.get(t_stat, 0.0)) if t_stat else 0.0
+        indiv_pct = float(pct_mods.get(t_stat, 0.0)) if t_stat else 0.0
+        eff_max = max(
+            1,
+            compute_stat_with_modifiers(
+                int(base_max),
+                flat_acum_geral + indiv_flat,
+                pct_acum_geral + indiv_pct,
+                precedence,
+                rounding_mode,
+            ),
+        )
+        cur_val = max(0, min(eff_max, int(cur_entry.get("current", 0))))
+        cur_entry["current"] = cur_val
+        cur_entry["max"] = eff_max
+        effective_resistances[r_name] = {
+            "current": cur_val,
+            "max": eff_max,
+            "baseMax": int(base_max),
+        }
+
+    # Ajuste proporcional de HP ao vincular, desvincular ou mudar nível/maxHp
+    prev_max_hp = int(pet.get("_lastComputedMaxHp", pet.get("maxHp", eff_max_hp)) or eff_max_hp)
+    raw_hp = pet.get("hp")
+    is_dead = bool(pet.get("isDead", False))
+    if raw_hp is None:
+        next_hp = eff_max_hp
+    else:
+        cur_hp = max(0, int(raw_hp))
+        if cur_hp == 0 or is_dead:
+            next_hp = 0
+        elif prev_max_hp > 0 and prev_max_hp != eff_max_hp:
+            if cur_hp >= prev_max_hp:
+                next_hp = eff_max_hp
+            else:
+                ratio = float(cur_hp) / float(prev_max_hp)
+                next_hp = max(1, min(eff_max_hp, int(round(ratio * eff_max_hp))))
+        else:
+            next_hp = min(cur_hp, eff_max_hp) if not pet.get("_allowHpOverflow") else cur_hp
+
+    pet["_lastComputedMaxHp"] = eff_max_hp
+    pet["maxHp"] = eff_max_hp
+    pet["hp"] = max(0, min(next_hp, eff_max_hp)) if not pet.get("_allowHpOverflow") else max(0, next_hp)
+    pet["maxArmor"] = eff_max_armor
+    pet["maxMana"] = eff_max_mana
+    pet["maxPa"] = eff_max_pa
+    pet["manaRegen"] = eff_regen
+    pet["regen"] = eff_regen
+    pet["defense"] = eff_def
+    pet["attack"] = eff_atk
+    pet["arcana"] = eff_arc
+    pet["santidade"] = eff_san
+
+    derived = {
+        "ownerCharId": owner_char["id"] if owner_char else None,
+        "ownerCharName": owner_char.get("name") if owner_char else None,
+        "ownerLevel": owner_level,
+        "growthBonus": {
+            "hp": growth_hp,
+            "attack": growth_atk,
+            "arcana": growth_arc,
+            "defense": growth_def,
+        },
+        "effectiveAttributes": effective_attrs,
+        "effectiveElementalResistances": effective_elem_res,
+        "effectiveResistances": effective_resistances,
+        "effectiveMaxHp": eff_max_hp,
+        "effectiveMaxArmor": eff_max_armor,
+        "effectiveMaxMana": eff_max_mana,
+        "effectiveMaxPa": eff_max_pa,
+        "effectiveRegen": eff_regen,
+        "effectiveRegenVida": eff_regen_vida,
+        "effectiveRegenArmadura": eff_regen_armadura,
+        "effectiveDefense": eff_def,
+        "effectiveAttack": eff_atk,
+        "effectiveArcana": eff_arc,
+        "effectiveSantidade": eff_san,
+    }
+    pet["derived"] = derived
+    return derived
+
+
 def evaluate_damage_pipeline(
     attacker: Dict[str, Any],
     target: Dict[str, Any],
