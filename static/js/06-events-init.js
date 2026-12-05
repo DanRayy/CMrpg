@@ -1351,7 +1351,7 @@
       const petId = btn.getAttribute('data-pet-id');
       const charId = btn.getAttribute('data-char-id');
 
-      if (action === 'open-pet-sheet' || action === 'sheet-open-pet') {
+      if (action === 'open-pet-sheet' || action === 'sheet-open-pet' || action === 'open-equipped-pet') {
         if (petId) openPetSheetModal(petId);
         return;
       }
@@ -3419,6 +3419,17 @@
         if (charId && nodeId) {
           handleSkillNodeToggleEnabled(charId, nodeId, toggleInp.checked);
         }
+      }
+    });
+
+    document.getElementById('skill-modal-tree-skills-list')?.addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('[data-copy-skill-node]');
+      if (!copyBtn) return;
+      const nodeId = copyBtn.getAttribute('data-copy-skill-node');
+      const catLower = copyBtn.getAttribute('data-copy-skill-cat') || 'ativa';
+      const charId = copyBtn.getAttribute('data-char-id') || document.getElementById('skill-modal-char-id')?.value;
+      if (charId && nodeId) {
+        handleCopyAcquiredSkillNode(charId, nodeId, catLower, copyBtn);
       }
     });
 

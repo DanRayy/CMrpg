@@ -777,6 +777,7 @@
     listEl.innerHTML = acquiredList
       .map(({ tree, node, nodeState }) => {
         const cat = String(node.category || slot).toUpperCase();
+        const catLower = cat.toLowerCase();
         const subtypeTag = node.subtype ? `[${cat} - ${String(node.subtype).toUpperCase()}]` : `[${cat}]`;
         const upgradeBadge =
           nodeState.maxUpgrades > 0
@@ -814,6 +815,15 @@
                 <h5 class="font-serif-fantasy font-black text-sm app-title">${escapeHtml(node.name)}</h5>
               </div>
 
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-copy-skill-node="${escapeHtml(node.id)}"
+                  data-copy-skill-cat="${escapeHtml(catLower)}"
+                  data-char-id="${escapeHtml(char.id)}"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#181512] border border-[#c8aa6e]/35 text-[#e6c88a] hover:border-[#c8aa6e] text-[10px] font-mono font-bold transition cursor-pointer"
+                  title="Copiar detalhes da habilidade para Ctrl+V"
+                ><iconify-icon icon="lucide:copy"></iconify-icon><span>Copiar</span></button>
               ${
                 canEdit
                   ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2.5 py-1 rounded-lg bg-black/50 border app-divider-border shrink-0" title="Ativar/Desativar sem reembolsar pontos">
@@ -832,6 +842,7 @@
                       nodeState.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                     }">${nodeState.enabled ? 'Ativa' : 'Inativa'}</span>`
               }
+              </div>
             </div>
 
             ${combatTagsHtml}
@@ -852,6 +863,83 @@
         `;
       })
       .join('');
+  }
+
+  function formatAcquiredSkillCopyText(node, nodeState, fallbackCategory = 'ativa') {
+    const catLower = String(node?.category || fallbackCategory || 'ativa').trim().toLowerCase();
+    const skillName = String(node?.name || '').trim();
+    const desc = String(node?.description || '').trim();
+    const manaRaw = String(node?.manaCost ?? '').trim();
+    const paRaw = String(node?.paCost ?? '').trim();
+    const usesRaw = String(node?.uses ?? '').trim();
+    const manaCost = manaRaw !== '' ? manaRaw : '0';
+    const paCost = paRaw !== '' ? paRaw : '0';
+    const usesText = usesRaw === '' || usesRaw === '0' ? 'Ilimitado' : usesRaw;
+    const upgCurrent = Number(nodeState?.upgrades || 0);
+    const upgMax = Number(nodeState?.maxUpgrades || 0);
+    const upgDesc = String(node?.upgradeDescription || '').trim() || 'Nenhuma';
+    return [
+      `[${catLower}] ${skillName}`,
+      desc,
+      `Custo de mana: ${manaCost}`,
+      `PA: ${paCost}`,
+      `usos: ${usesText}`,
+      `melhoria: ${upgCurrent}/${upgMax}`,
+      `melhorias: ${upgDesc}`,
+    ].join('\n');
+  }
+
+  async function writeTextToClipboardSafe(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {
+        // Fallback para contextos HTTP sem permissão de clipboard (ex: IP LAN)
+      }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (_) {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  async function handleCopyAcquiredSkillNode(charId, nodeId, catLower, btnEl) {
+    const char = (state.characters || []).find((c) => c.id === charId);
+    if (!char) return;
+    const slot = String(catLower || document.getElementById('skill-modal-slot')?.value || 'PASSIVA').toUpperCase();
+    const acquiredList = getCharacterAcquiredTreeSkillsByCategory(char, slot);
+    const match = acquiredList.find((item) => item.node && item.node.id === nodeId);
+    if (!match) return;
+
+    const text = formatAcquiredSkillCopyText(match.node, match.nodeState, catLower);
+    const copied = await writeTextToClipboardSafe(text);
+    if (!copied) {
+      showToast('Não foi possível copiar para a área de transferência.', 'warning');
+      return;
+    }
+
+    if (btnEl) {
+      if (btnEl._copyResetTimer) clearTimeout(btnEl._copyResetTimer);
+      btnEl.innerHTML = '<iconify-icon icon="lucide:check"></iconify-icon><span>Copiado</span>';
+      btnEl.classList.add('border-emerald-500/60', 'text-emerald-300');
+      btnEl._copyResetTimer = setTimeout(() => {
+        btnEl.innerHTML = '<iconify-icon icon="lucide:copy"></iconify-icon><span>Copiar</span>';
+        btnEl.classList.remove('border-emerald-500/60', 'text-emerald-300');
+        btnEl._copyResetTimer = null;
+      }, 1500);
+    }
   }
 
   function handleSkillDetailSubmit(e) {

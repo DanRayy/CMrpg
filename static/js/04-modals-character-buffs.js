@@ -3194,14 +3194,14 @@
         </button>
       </div>
 
-      <!-- Origem & Vocação: Raça, Sub-raça, Classe Base e Subclasse (Nível 15+) -->
+      <!-- Origem & Habilidades: Raça, Sub-raça e Árvore de Habilidades -->
       <div class="p-3.5 rounded-xl bg-black/25 border app-divider-border space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h4 class="font-serif-fantasy font-extrabold uppercase gold-title flex items-center gap-1.5">
             <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
-            <span>Raça, Sub-raça, Classe Base &amp; Subclasse (Nível 15+)</span>
+            <span>Raça, Sub-raça &amp; Árvore de Habilidades</span>
           </h4>
-          <span class="text-[11px] app-muted">Modificadores raciais e Efeitos de Classe/Subclasse ativos imediatamente na ficha.</span>
+          <span class="text-[11px] app-muted">Modificadores raciais, pontos de talento e passivas desbloqueadas nas árvores.</span>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -3242,350 +3242,360 @@
             }
           </div>
 
-          <!-- Card Classe Base & Subclasse (Nível 15+) -->
-          <div class="p-3 rounded-xl bg-black/35 border app-divider-border space-y-2.5">
-            <!-- Classe Base -->
-            <div class="space-y-1.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[11px] font-serif-fantasy font-extrabold uppercase text-sky-300 flex items-center gap-1.5">
-                  <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
-                  <span>Classe Base</span>
-                </span>
-                <div class="flex items-center gap-1.5">
+          <!-- Árvore de Habilidades & Talentos de Nível (Coluna Direita) -->
+          <div class="p-3 rounded-xl bg-black/35 border app-divider-border space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-1">
+                <h4 class="text-[11px] font-serif-fantasy font-extrabold uppercase gold-title flex flex-wrap items-center gap-1.5">
+                  <span class="flex items-center gap-1.5"><iconify-icon icon="game-icons:family-tree"></iconify-icon> <span>Árvore de Habilidades</span></span>
+                  <span class="px-2 py-0.5 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[10px]">
+                    Pontos Disponíveis: <strong class="text-purple-300">${char.skillPoints || 0}</strong>
+                  </span>
+                  <span class="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-500/40 font-mono text-[10px]">
+                    Passivas Ativas: <strong class="text-sky-300">${countCharacterActiveTreePassives(char)} / ${MAX_ACTIVE_TREE_PASSIVES}</strong>
+                  </span>
                   ${
-                    canEdit
-                      ? `<select data-sheet-change-class="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input">
-                          <option value="">Sem Classe Base</option>
-                          ${baseClassesList
-                            .map(
-                              (c) =>
-                                `<option value="${escapeHtml(c.id)}" ${c.id === char.classId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
-                            )
-                            .join('')}
-                        </select>`
-                      : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-200 border border-sky-500/35">${escapeHtml(sheetBaseClass?.name || 'Nenhuma')}</span>`
-                  }
-                  ${
-                    sheetBaseClass
-                      ? `<button type="button" data-open-char-class-tree="${escapeHtml(sheetBaseClass.id)}" data-char-id="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase btn-gold flex items-center gap-1" title="Abrir árvore radial de 4 quadrantes da Classe ${escapeHtml(sheetBaseClass.name)}">
-                          <iconify-icon icon="game-icons:compass"></iconify-icon>
-                          <span>Abrir Classe</span>
-                        </button>`
+                    isEffectiveMaster()
+                      ? `<span class="inline-flex items-center gap-1">
+                          <button type="button" data-sheet-skill-pt-adj="-1" class="w-5 h-5 rounded bg-black/50 hover:bg-black/80 border border-purple-500/40 text-purple-200 font-mono font-bold text-[10px]" title="Remover 1 Ponto de Talento">-1</button>
+                          <button type="button" data-sheet-skill-pt-adj="1" class="w-5 h-5 rounded bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold text-[10px]" title="Conceder +1 Ponto de Talento">+1</button>
+                        </span>`
                       : ''
                   }
-                </div>
+                </h4>
+                <p class="text-[11px] app-muted">
+                  ${allAcquiredTreeNodes.length} habilidade(s)/talento(s) desbloqueado(s) nas árvores${
+                    completedTreesList.length > 0 ? ` • ${completedTreesList.length} árvore(s) 100% completa(s)` : ''
+                  }.
+                </p>
               </div>
-              ${
-                sheetBaseClass
-                  ? (() => {
-                      const bSlots = getNormalizedClassSlots(sheetBaseClass);
-                      return `
-                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-[#c8aa6e]/25 space-y-2">
-                          <div class="flex items-center justify-between text-[10px] font-mono">
-                            <span class="font-bold gold-title">EFEITOS DA CLASSE BASE</span>
-                            <span class="text-sky-300">${computeSkillTreeProgress(char, sheetBaseClass).spentPoints} pts nos nós</span>
-                          </div>
-                          ${bSlots
-                            .map((slot, sIdx) => {
-                              const isReplaced = sheetSubInfo.hasValidSlotSwap && sheetSubInfo.replacedBaseSlotIndex === sIdx;
-                              const pills = formatModPillsHtml(slot.effects);
-                              return `
-                                <div class="p-2 rounded-lg border ${
-                                  isReplaced
-                                    ? 'bg-black/30 border-stone-700/50 opacity-55'
-                                    : 'bg-[#181512] border-[#c8aa6e]/25'
-                                } space-y-1">
-                                  <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
-                                    <span class="${isReplaced ? 'line-through text-stone-400' : 'text-sky-300'}">EFEITO ${sIdx + 1}</span>
-                                    <span class="px-1.5 py-0.2 rounded text-[9px] ${
-                                      isReplaced
-                                        ? 'bg-rose-950/50 text-rose-300 border border-rose-500/35'
-                                        : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/35'
-                                    }">${isReplaced ? 'SUBSTITUÍDO PELA SUBCLASSE' : 'ATIVO'}</span>
-                                  </div>
-                                  ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
-                                  ${
-                                    pills
-                                      ? `<div class="flex flex-wrap gap-1 pt-0.5">${pills}</div>`
-                                      : !slot.description
-                                      ? `<span class="text-[10px] font-mono app-muted italic">Sem efeito configurado</span>`
-                                      : ''
-                                  }
-                                </div>
-                              `;
-                            })
-                            .join('')}
-                        </div>
-                      `;
-                    })()
-                  : ''
-              }
+              <button
+                type="button"
+                data-open-char-skill-tree="${escapeHtml(char.id)}"
+                class="px-3.5 py-2 rounded-xl font-serif-fantasy font-extrabold text-[11px] uppercase tracking-wider btn-gold flex items-center gap-1.5 shadow-lg"
+              >
+                <iconify-icon icon="game-icons:family-tree"></iconify-icon>
+                <span>ABRIR ÁRVORE DE HABILIDADES</span>
+              </button>
             </div>
 
-            <!-- Subclasse (Nível 15+ — Substituição de Efeito & 1 Habilidade Herdada) -->
-            <div class="pt-2 border-t app-divider-border space-y-1.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[11px] font-serif-fantasy font-extrabold uppercase text-purple-300 flex items-center gap-1.5">
-                  <iconify-icon icon="game-icons:crowned-heart"></iconify-icon>
-                  <span>Subclasse (Nv. 15+)</span>
-                </span>
-                ${
-                  charLvl < 15
-                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30 inline-flex items-center gap-1"><iconify-icon icon="lucide:lock"></iconify-icon> <span>Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</span></span>`
-                    : `<div class="flex flex-wrap items-center gap-1.5">
+            ${
+              completedTreesList.length > 0
+                ? `<div class="flex flex-wrap gap-2">
+                    ${completedTreesList
+                      .map((t) => {
+                        const compEffStr = (t.completionEffects || [])
+                          .map((ef) => `${formatEffectTargetLabel(ef.targetStat)} ${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''}`)
+                          .join(' • ');
+                        return `<div class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/25 border border-amber-400/60 text-amber-200 text-[11px] font-bold flex items-center gap-1.5 shadow">
+                          <iconify-icon icon="game-icons:laurel-crown" class="text-amber-300 text-sm"></iconify-icon>
+                          <span>100% ${escapeHtml(t.name)}</span>
+                          ${compEffStr ? `<span class="font-mono text-[10px] text-amber-300">(${escapeHtml(compEffStr)})</span>` : ''}
+                        </div>`;
+                      })
+                      .join('')}
+                  </div>`
+                : ''
+            }
+
+            <div class="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar pr-1">
+              ${(() => {
+                const acquiredPassiveNodes = allAcquiredTreeNodes.filter(
+                  ({ node }) => String(node?.category || '').toUpperCase() === 'PASSIVA'
+                );
+                if (acquiredPassiveNodes.length === 0) {
+                  return '<p class="app-muted italic text-xs">Nenhuma passiva adquirida nas árvores ainda. Clique em "Abrir Árvore de Habilidades" para explorar e liberar nós.</p>';
+                }
+                return acquiredPassiveNodes
+                  .map(({ tree, node, nodeState, isInherited }) => {
+                    const cat = String(node.category || 'PASSIVA').toUpperCase();
+                    const rankBadge = nodeState.maxUpgrades > 0
+                      ? `Melhoria ${nodeState.upgrades}/${nodeState.maxUpgrades}`
+                      : 'Liberada';
+                    const effectsStr = (node.effects || [])
+                      .map((ef) => {
+                        const totalVal = Number(Number(ef.value || 0).toFixed(2));
+                        return `${formatEffectTargetLabel(ef.targetStat)} ${totalVal >= 0 ? '+' : ''}${totalVal}${ef.modifierType === 'PERCENT' ? '%' : ''}`;
+                      })
+                      .join(' • ');
+                    return `
+                      <div class="p-2.5 rounded-xl bg-black/35 border ${
+                        nodeState.enabled ? 'border-amber-500/35' : 'border-slate-700/50 opacity-60'
+                      } flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-500/15 gold-title border border-amber-500/30">${escapeHtml(cat)}${node.subtype ? ` - ${escapeHtml(node.subtype.toUpperCase())}` : ''}</span>
+                            ${isInherited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>' : ''}
+                            <strong class="font-serif-fantasy font-bold app-title">${escapeHtml(node.name)}</strong>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/35">${escapeHtml(rankBadge)}</span>
+                            <span class="text-[10px] font-mono app-muted">(${escapeHtml(tree.name)})</span>
+                          </div>
+                          <p class="text-[11px] app-muted mt-0.5">${escapeHtml(node.description || '')}</p>
+                          ${effectsStr ? `<div class="text-[10px] font-mono text-emerald-300 mt-0.5"><iconify-icon icon="game-icons:lightning-branches"></iconify-icon> ${escapeHtml(effectsStr)}</div>` : ''}
+                        </div>
                         ${
                           canEdit
-                            ? `<select data-sheet-change-subclass="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input" ${!sheetBaseClass ? 'disabled title="Selecione uma Classe Base primeiro"' : ''}>
-                                <option value="">Sem Subclasse</option>
-                                ${subclassesList
-                                  .map(
-                                    (sc) =>
-                                      `<option value="${escapeHtml(sc.id)}" ${sc.id === (sheetSubclass?.id || '') ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
-                                  )
-                                  .join('')}
-                              </select>`
-                            : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-200 border border-purple-500/35">${escapeHtml(sheetSubclass?.name || 'Nenhuma')}</span>`
-                        }
-                        ${
-                          canEdit && sheetBaseClass
-                            ? `<button type="button" data-open-subclass-config="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase ${sheetSubclass ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1" title="Configurar troca 1-por-1 de efeito e habilidade herdada da Subclasse">
-                                <iconify-icon icon="game-icons:cycle"></iconify-icon>
-                                <span>${sheetSubclass ? 'Configurar Subclasse' : 'Escolher Subclasse'}</span>
-                              </button>`
-                            : ''
-                        }
-                      </div>`
-                }
-              </div>
-              ${
-                charLvl >= 15 && sheetSubclass
-                  ? (() => {
-                      const subSlots = getNormalizedClassSlots(sheetSubclass);
-                      const chosenSubIdx = sheetSubInfo.selectedSubclassSlotIndex ?? 0;
-                      const chosenSubSlot = subSlots[chosenSubIdx] || { description: '', effects: [] };
-                      const chosenSubPills = formatModPillsHtml(chosenSubSlot.effects);
-                      const inhNode = sheetSubInfo.inheritedNode;
-                      const availPts = Number(char.skillPoints || 0);
-                      const masterFree = isEffectiveMaster();
-
-                      let inhCardHtml = '';
-                      if (inhNode) {
-                        const ns = getCharacterSkillNodeState(char, inhNode);
-                        const cat = String(inhNode.category || 'TALENTO').toUpperCase();
-                        const isTal = cat === 'TALENTO';
-                        const mult = isTal ? Math.max(1, ns.rank) : 1;
-                        const statusText = isTal
-                          ? `Nível ${ns.rank}/${ns.maxRanks} (${ns.costPerRank} pt/nível)`
-                          : !ns.unlocked
-                          ? `Bloqueada (${ns.unlockCost} pt p/ liberar)`
-                          : ns.maxUpgrades > 0
-                          ? `Liberada • Melhoria ${ns.upgrades}/${ns.maxUpgrades}`
-                          : 'Liberada';
-                        const nodeMods = (inhNode.effects || [])
-                          .map((ef) => ({
-                            ...ef,
-                            value: Number((Number(ef.value || 0) * mult).toFixed(2)),
-                          }));
-                        const nodePills = formatModPillsHtml(nodeMods);
-
-                        const actionBtns = [];
-                        if (canEdit) {
-                          const idAttrs = `data-tree-id="${escapeHtml(sheetSubclass.id)}" data-char-id="${escapeHtml(char.id)}"`;
-                          if (isTal) {
-                            if (ns.rank < ns.maxRanks) {
-                              const ok = availPts >= ns.costPerRank || masterFree;
-                              actionBtns.push(
-                                `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">${ns.rank === 0 ? 'Liberar' : '+ Melhorar'} (-${ns.costPerRank} pt${ns.costPerRank !== 1 ? 's' : ''})</button>`
-                              );
-                            }
-                            if (ns.rank > 0) {
-                              actionBtns.push(
-                                `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
-                              );
-                            }
-                          } else if (!ns.unlocked) {
-                            const ok = availPts >= ns.unlockCost || masterFree;
-                            actionBtns.push(
-                              `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">Liberar (-${ns.unlockCost} pt${ns.unlockCost !== 1 ? 's' : ''})</button>`
-                            );
-                          } else {
-                            if (ns.upgrades < ns.maxUpgrades) {
-                              const ok = availPts >= ns.upgradeCost || masterFree;
-                              actionBtns.push(
-                                `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">+ Melhorar (-${ns.upgradeCost} pt${ns.upgradeCost !== 1 ? 's' : ''})</button>`
-                              );
-                            }
-                            actionBtns.push(
-                              `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
-                            );
-                          }
-                        }
-
-                        const toggleHtml = ns.unlocked
-                          ? canEdit
-                            ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                                <input type="checkbox" data-toggle-skill-node="${escapeHtml(inhNode.id)}" data-char-id="${escapeHtml(char.id)}" ${ns.enabled ? 'checked' : ''} class="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer" />
-                                <span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>
+                            ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none shrink-0">
+                                <input type="checkbox" data-toggle-skill-node="${escapeHtml(node.id)}" data-char-id="${escapeHtml(char.id)}" ${nodeState.enabled ? 'checked' : ''} class="w-4 h-4 rounded accent-emerald-500 cursor-pointer" />
+                                <span class="text-[10px] font-mono font-bold ${nodeState.enabled ? 'text-emerald-300' : 'text-slate-400'}">${nodeState.enabled ? 'Ativa' : 'Inativa'}</span>
                               </label>`
-                            : `<span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>`
-                          : '';
-
-                        inhCardHtml = `
-                          <div class="p-2.5 rounded-lg bg-[#181512] border border-[#c8aa6e]/30 space-y-1.5">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                              <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>
-                                <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-purple-950/60 text-purple-200 border border-purple-500/35">${escapeHtml(cat)}</span>
-                                <strong class="font-serif-fantasy text-xs app-title">${escapeHtml(inhNode.name)}</strong>
-                              </div>
-                              <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-mono text-amber-300">${escapeHtml(statusText)}</span>
-                                ${toggleHtml}
-                              </div>
-                            </div>
-                            ${inhNode.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(inhNode.description)}</p>` : ''}
-                            ${nodePills ? `<div class="flex flex-wrap gap-1">${nodePills}</div>` : ''}
-                            ${actionBtns.length > 0 ? `<div class="flex flex-wrap items-center gap-1.5 pt-1">${actionBtns.join('')}</div>` : ''}
-                          </div>
-                        `;
-                      }
-
-                      const subEffectBlockHtml = sheetSubInfo.hasValidSlotSwap
-                        ? `
-                          <div class="p-2 rounded-lg bg-[#181512] border border-emerald-500/30 space-y-1">
-                            <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
-                              <span class="text-purple-300">EFEITO ${chosenSubIdx + 1} DE ${escapeHtml(sheetSubclass.name.toUpperCase())}</span>
-                              <span class="px-1.5 py-0.2 rounded text-[9px] bg-emerald-950/50 text-emerald-300 border border-emerald-500/35">NO LUGAR DO EFEITO ${(sheetSubInfo.replacedBaseSlotIndex ?? 0) + 1}</span>
-                            </div>
-                            ${chosenSubSlot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(chosenSubSlot.description)}</p>` : ''}
-                            ${chosenSubPills ? `<div class="flex flex-wrap gap-1 pt-0.5">${chosenSubPills}</div>` : ''}
-                          </div>
-                        `
-                        : `
-                          <div class="p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 flex items-center justify-between gap-2 text-[10px] font-mono">
-                            <span class="text-stone-300">Mantendo os 2 efeitos originais da Classe Base</span>
-                            <span class="px-1.5 py-0.2 rounded text-[9px] bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/35 font-bold">SEM TROCA DE EFEITO</span>
-                          </div>
-                        `;
-
-                      return `
-                        <div class="p-2.5 rounded-lg bg-[#12100d] border border-purple-500/30 space-y-2">
-                          ${subEffectBlockHtml}
-                          ${inhCardHtml}
-                        </div>
-                      `;
-                    })()
-                  : ''
-              }
+                            : `<span class="text-[10px] font-mono font-bold ${nodeState.enabled ? 'text-emerald-300' : 'text-slate-400'}">${nodeState.enabled ? 'Ativa' : 'Inativa'}</span>`
+                        }
+                      </div>
+                    `;
+                  })
+                  .join('');
+              })()}
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Árvore de Habilidades & Talentos de Nível -->
+      <!-- Card Classe Base & Subclasse (Nível 15+) — Seção Horizontal -->
       <div class="p-3.5 rounded-xl bg-black/25 border app-divider-border space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="space-y-1">
-            <h4 class="font-serif-fantasy font-extrabold uppercase gold-title flex flex-wrap items-center gap-2">
-              <span class="flex items-center gap-1.5"><iconify-icon icon="game-icons:family-tree"></iconify-icon> <span>Árvore de Habilidades</span></span>
-              <span class="px-2.5 py-0.5 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-500/40 font-mono text-[11px]">
-                Pontos Disponíveis: <strong class="text-purple-300">${char.skillPoints || 0}</strong>
-              </span>
-              <span class="px-2.5 py-0.5 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-500/40 font-mono text-[11px]">
-                Passivas Ativas: <strong class="text-sky-300">${countCharacterActiveTreePassives(char)} / ${MAX_ACTIVE_TREE_PASSIVES}</strong>
-              </span>
-              ${
-                isEffectiveMaster()
-                  ? `<span class="inline-flex items-center gap-1">
-                      <button type="button" data-sheet-skill-pt-adj="-1" class="w-5 h-5 rounded bg-black/50 hover:bg-black/80 border border-purple-500/40 text-purple-200 font-mono font-bold text-[10px]" title="Remover 1 Ponto de Talento">-1</button>
-                      <button type="button" data-sheet-skill-pt-adj="1" class="w-5 h-5 rounded bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold text-[10px]" title="Conceder +1 Ponto de Talento">+1</button>
-                    </span>`
-                  : ''
-              }
-            </h4>
-            <p class="text-[11px] app-muted">
-              ${allAcquiredTreeNodes.length} habilidade(s)/talento(s) desbloqueado(s) nas árvores${
-                completedTreesList.length > 0 ? ` • ${completedTreesList.length} árvore(s) 100% completa(s)` : ''
-              }.
-            </p>
-          </div>
-          <button
-            type="button"
-            data-open-char-skill-tree="${escapeHtml(char.id)}"
-            class="px-4 py-2.5 rounded-xl font-serif-fantasy font-extrabold text-xs uppercase tracking-wider btn-gold flex items-center gap-2 shadow-lg"
-          >
-            <iconify-icon icon="game-icons:family-tree"></iconify-icon>
-            <span>ABRIR ÁRVORE DE HABILIDADES</span>
-          </button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-serif-fantasy font-extrabold uppercase gold-title flex items-center gap-1.5">
+            <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
+            <span>Classe Base &amp; Subclasse (Nível 15+)</span>
+          </h4>
+          <span class="text-[11px] app-muted">Efeitos de Classe/Subclasse e habilidade herdada ativos imediatamente na ficha.</span>
         </div>
 
-        ${
-          completedTreesList.length > 0
-            ? `<div class="flex flex-wrap gap-2">
-                ${completedTreesList
-                  .map((t) => {
-                    const compEffStr = (t.completionEffects || [])
-                      .map((ef) => `${formatEffectTargetLabel(ef.targetStat)} ${ef.value >= 0 ? '+' : ''}${ef.value}${ef.modifierType === 'PERCENT' ? '%' : ''}`)
-                      .join(' • ');
-                    return `<div class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/25 border border-amber-400/60 text-amber-200 text-[11px] font-bold flex items-center gap-1.5 shadow">
-                      <iconify-icon icon="game-icons:laurel-crown" class="text-amber-300 text-sm"></iconify-icon>
-                      <span>100% ${escapeHtml(t.name)}</span>
-                      ${compEffStr ? `<span class="font-mono text-[10px] text-amber-300">(${escapeHtml(compEffStr)})</span>` : ''}
-                    </div>`;
-                  })
-                  .join('')}
-              </div>`
-            : ''
-        }
-
-        <div class="space-y-1.5">
-          ${(() => {
-            const acquiredPassiveNodes = allAcquiredTreeNodes.filter(
-              ({ node }) => String(node?.category || '').toUpperCase() === 'PASSIVA'
-            );
-            if (acquiredPassiveNodes.length === 0) {
-              return '<p class="app-muted italic text-xs">Nenhuma passiva adquirida nas árvores ainda. Clique em "Abrir Árvore de Habilidades" para explorar e liberar nós.</p>';
-            }
-            return acquiredPassiveNodes
-              .map(({ tree, node, nodeState, isInherited }) => {
-                const cat = String(node.category || 'PASSIVA').toUpperCase();
-                const rankBadge = nodeState.maxUpgrades > 0
-                  ? `Melhoria ${nodeState.upgrades}/${nodeState.maxUpgrades}`
-                  : 'Liberada';
-                const effectsStr = (node.effects || [])
-                  .map((ef) => {
-                    const totalVal = Number(Number(ef.value || 0).toFixed(2));
-                    return `${formatEffectTargetLabel(ef.targetStat)} ${totalVal >= 0 ? '+' : ''}${totalVal}${ef.modifierType === 'PERCENT' ? '%' : ''}`;
-                  })
-                  .join(' • ');
-                return `
-                  <div class="p-2.5 rounded-xl bg-black/35 border ${
-                    nodeState.enabled ? 'border-amber-500/35' : 'border-slate-700/50 opacity-60'
-                  } flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-500/15 gold-title border border-amber-500/30">${escapeHtml(cat)}${node.subtype ? ` - ${escapeHtml(node.subtype.toUpperCase())}` : ''}</span>
-                        ${isInherited ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>' : ''}
-                        <strong class="font-serif-fantasy font-bold app-title">${escapeHtml(node.name)}</strong>
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/35">${escapeHtml(rankBadge)}</span>
-                        <span class="text-[10px] font-mono app-muted">(${escapeHtml(tree.name)})</span>
+        <div class="p-3 rounded-xl bg-black/35 border app-divider-border grid grid-cols-1 ${charLvl >= 15 && sheetSubclass ? 'lg:grid-cols-2' : ''} gap-3">
+          <!-- Classe Base -->
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-serif-fantasy font-extrabold uppercase text-sky-300 flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:crested-helmet"></iconify-icon>
+                <span>Classe Base</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                ${
+                  canEdit
+                    ? `<select data-sheet-change-class="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input">
+                        <option value="">Sem Classe Base</option>
+                        ${baseClassesList
+                          .map(
+                            (c) =>
+                              `<option value="${escapeHtml(c.id)}" ${c.id === char.classId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+                          )
+                          .join('')}
+                      </select>`
+                    : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-200 border border-sky-500/35">${escapeHtml(sheetBaseClass?.name || 'Nenhuma')}</span>`
+                }
+                ${
+                  sheetBaseClass
+                    ? `<button type="button" data-open-char-class-tree="${escapeHtml(sheetBaseClass.id)}" data-char-id="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase btn-gold flex items-center gap-1" title="Abrir árvore radial de 4 quadrantes da Classe ${escapeHtml(sheetBaseClass.name)}">
+                        <iconify-icon icon="game-icons:compass"></iconify-icon>
+                        <span>Abrir Classe</span>
+                      </button>`
+                    : ''
+                }
+              </div>
+            </div>
+            ${
+              sheetBaseClass
+                ? (() => {
+                    const bSlots = getNormalizedClassSlots(sheetBaseClass);
+                    return `
+                      <div class="p-2.5 rounded-lg bg-[#12100d] border border-[#c8aa6e]/25 space-y-2">
+                        <div class="flex items-center justify-between text-[10px] font-mono">
+                          <span class="font-bold gold-title">EFEITOS DA CLASSE BASE</span>
+                          <span class="text-sky-300">${computeSkillTreeProgress(char, sheetBaseClass).spentPoints} pts nos nós</span>
+                        </div>
+                        ${bSlots
+                          .map((slot, sIdx) => {
+                            const isReplaced = sheetSubInfo.hasValidSlotSwap && sheetSubInfo.replacedBaseSlotIndex === sIdx;
+                            const pills = formatModPillsHtml(slot.effects);
+                            return `
+                              <div class="p-2 rounded-lg border ${
+                                isReplaced
+                                  ? 'bg-black/30 border-stone-700/50 opacity-55'
+                                  : 'bg-[#181512] border-[#c8aa6e]/25'
+                              } space-y-1">
+                                <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
+                                  <span class="${isReplaced ? 'line-through text-stone-400' : 'text-sky-300'}">EFEITO ${sIdx + 1}</span>
+                                  <span class="px-1.5 py-0.2 rounded text-[9px] ${
+                                    isReplaced
+                                      ? 'bg-rose-950/50 text-rose-300 border border-rose-500/35'
+                                      : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/35'
+                                  }">${isReplaced ? 'SUBSTITUÍDO PELA SUBCLASSE' : 'ATIVO'}</span>
+                                </div>
+                                ${slot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(slot.description)}</p>` : ''}
+                                ${
+                                  pills
+                                    ? `<div class="flex flex-wrap gap-1 pt-0.5">${pills}</div>`
+                                    : !slot.description
+                                    ? `<span class="text-[10px] font-mono app-muted italic">Sem efeito configurado</span>`
+                                    : ''
+                                }
+                              </div>
+                            `;
+                          })
+                          .join('')}
                       </div>
-                      <p class="text-[11px] app-muted mt-0.5">${escapeHtml(node.description || '')}</p>
-                      ${effectsStr ? `<div class="text-[10px] font-mono text-emerald-300 mt-0.5"><iconify-icon icon="game-icons:lightning-branches"></iconify-icon> ${escapeHtml(effectsStr)}</div>` : ''}
-                    </div>
-                    ${
-                      canEdit
-                        ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none shrink-0">
-                            <input type="checkbox" data-toggle-skill-node="${escapeHtml(node.id)}" data-char-id="${escapeHtml(char.id)}" ${nodeState.enabled ? 'checked' : ''} class="w-4 h-4 rounded accent-emerald-500 cursor-pointer" />
-                            <span class="text-[10px] font-mono font-bold ${nodeState.enabled ? 'text-emerald-300' : 'text-slate-400'}">${nodeState.enabled ? 'Ativa' : 'Inativa'}</span>
-                          </label>`
-                        : `<span class="text-[10px] font-mono font-bold ${nodeState.enabled ? 'text-emerald-300' : 'text-slate-400'}">${nodeState.enabled ? 'Ativa' : 'Inativa'}</span>`
+                    `;
+                  })()
+                : ''
+            }
+          </div>
+
+          <!-- Subclasse (Nível 15+ — Substituição de Efeito & 1 Habilidade Herdada) -->
+          <div class="${charLvl >= 15 && sheetSubclass ? 'pt-2 lg:pt-0 lg:pl-3 border-t lg:border-t-0 lg:border-l' : 'pt-2 border-t'} app-divider-border space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-serif-fantasy font-extrabold uppercase text-purple-300 flex items-center gap-1.5">
+                <iconify-icon icon="game-icons:crowned-heart"></iconify-icon>
+                <span>Subclasse (Nv. 15+)</span>
+              </span>
+              ${
+                charLvl < 15
+                  ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-black/50 text-amber-300/80 border border-amber-500/30 inline-flex items-center gap-1"><iconify-icon icon="lucide:lock"></iconify-icon> <span>Desbloqueia no Nível 15 (Atual: Nv. ${charLvl})</span></span>`
+                  : `<div class="flex flex-wrap items-center gap-1.5">
+                      ${
+                        canEdit
+                          ? `<select data-sheet-change-subclass="${escapeHtml(char.id)}" class="px-2 py-1 text-[11px] font-bold app-input" ${!sheetBaseClass ? 'disabled title="Selecione uma Classe Base primeiro"' : ''}>
+                              <option value="">Sem Subclasse</option>
+                              ${subclassesList
+                                .map(
+                                  (sc) =>
+                                    `<option value="${escapeHtml(sc.id)}" ${sc.id === (sheetSubclass?.id || '') ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
+                                )
+                                .join('')}
+                            </select>`
+                          : `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-200 border border-purple-500/35">${escapeHtml(sheetSubclass?.name || 'Nenhuma')}</span>`
+                      }
+                      ${
+                        canEdit && sheetBaseClass
+                          ? `<button type="button" data-open-subclass-config="${escapeHtml(char.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-serif-fantasy font-extrabold uppercase ${sheetSubclass ? 'btn-gold' : 'app-secondary-btn'} flex items-center gap-1" title="Configurar troca 1-por-1 de efeito e habilidade herdada da Subclasse">
+                              <iconify-icon icon="game-icons:cycle"></iconify-icon>
+                              <span>${sheetSubclass ? 'Configurar Subclasse' : 'Escolher Subclasse'}</span>
+                            </button>`
+                          : ''
+                      }
+                    </div>`
+              }
+            </div>
+            ${
+              charLvl >= 15 && sheetSubclass
+                ? (() => {
+                    const subSlots = getNormalizedClassSlots(sheetSubclass);
+                    const chosenSubIdx = sheetSubInfo.selectedSubclassSlotIndex ?? 0;
+                    const chosenSubSlot = subSlots[chosenSubIdx] || { description: '', effects: [] };
+                    const chosenSubPills = formatModPillsHtml(chosenSubSlot.effects);
+                    const inhNode = sheetSubInfo.inheritedNode;
+                    const availPts = Number(char.skillPoints || 0);
+                    const masterFree = isEffectiveMaster();
+
+                    let inhCardHtml = '';
+                    if (inhNode) {
+                      const ns = getCharacterSkillNodeState(char, inhNode);
+                      const cat = String(inhNode.category || 'TALENTO').toUpperCase();
+                      const isTal = cat === 'TALENTO';
+                      const mult = isTal ? Math.max(1, ns.rank) : 1;
+                      const statusText = isTal
+                        ? `Nível ${ns.rank}/${ns.maxRanks} (${ns.costPerRank} pt/nível)`
+                        : !ns.unlocked
+                        ? `Bloqueada (${ns.unlockCost} pt p/ liberar)`
+                        : ns.maxUpgrades > 0
+                        ? `Liberada • Melhoria ${ns.upgrades}/${ns.maxUpgrades}`
+                        : 'Liberada';
+                      const nodeMods = (inhNode.effects || [])
+                        .map((ef) => ({
+                          ...ef,
+                          value: Number((Number(ef.value || 0) * mult).toFixed(2)),
+                        }));
+                      const nodePills = formatModPillsHtml(nodeMods);
+
+                      const actionBtns = [];
+                      if (canEdit) {
+                        const idAttrs = `data-tree-id="${escapeHtml(sheetSubclass.id)}" data-char-id="${escapeHtml(char.id)}"`;
+                        if (isTal) {
+                          if (ns.rank < ns.maxRanks) {
+                            const ok = availPts >= ns.costPerRank || masterFree;
+                            actionBtns.push(
+                              `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">${ns.rank === 0 ? 'Liberar' : '+ Melhorar'} (-${ns.costPerRank} pt${ns.costPerRank !== 1 ? 's' : ''})</button>`
+                            );
+                          }
+                          if (ns.rank > 0) {
+                            actionBtns.push(
+                              `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
+                            );
+                          }
+                        } else if (!ns.unlocked) {
+                          const ok = availPts >= ns.unlockCost || masterFree;
+                          actionBtns.push(
+                            `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">Liberar (-${ns.unlockCost} pt${ns.unlockCost !== 1 ? 's' : ''})</button>`
+                          );
+                        } else {
+                          if (ns.upgrades < ns.maxUpgrades) {
+                            const ok = availPts >= ns.upgradeCost || masterFree;
+                            actionBtns.push(
+                              `<button type="button" data-skill-node-buy="${escapeHtml(inhNode.id)}" ${idAttrs} ${ok ? '' : 'disabled'} class="px-2.5 py-1 rounded-lg text-[10px] font-bold btn-gold disabled:opacity-40">+ Melhorar (-${ns.upgradeCost} pt${ns.upgradeCost !== 1 ? 's' : ''})</button>`
+                            );
+                          }
+                          actionBtns.push(
+                            `<button type="button" data-skill-node-refund="${escapeHtml(inhNode.id)}" ${idAttrs} class="px-2 py-1 rounded-lg text-[10px] font-bold app-secondary-btn">- Reembolsar</button>`
+                          );
+                        }
+                      }
+
+                      const toggleHtml = ns.unlocked
+                        ? canEdit
+                          ? `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                              <input type="checkbox" data-toggle-skill-node="${escapeHtml(inhNode.id)}" data-char-id="${escapeHtml(char.id)}" ${ns.enabled ? 'checked' : ''} class="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer" />
+                              <span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>
+                            </label>`
+                          : `<span class="text-[10px] font-mono font-bold ${ns.enabled ? 'text-emerald-300' : 'text-stone-400'}">${ns.enabled ? 'Ativa' : 'Inativa'}</span>`
+                        : '';
+
+                      inhCardHtml = `
+                        <div class="p-2.5 rounded-lg bg-[#181512] border border-[#c8aa6e]/30 space-y-1.5">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/40">HERDADA VIA SUBCLASSE</span>
+                              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-purple-950/60 text-purple-200 border border-purple-500/35">${escapeHtml(cat)}</span>
+                              <strong class="font-serif-fantasy text-xs app-title">${escapeHtml(inhNode.name)}</strong>
+                            </div>
+                            <div class="flex items-center gap-2">
+                              <span class="text-[10px] font-mono text-amber-300">${escapeHtml(statusText)}</span>
+                              ${toggleHtml}
+                            </div>
+                          </div>
+                          ${inhNode.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(inhNode.description)}</p>` : ''}
+                          ${nodePills ? `<div class="flex flex-wrap gap-1">${nodePills}</div>` : ''}
+                          ${actionBtns.length > 0 ? `<div class="flex flex-wrap items-center gap-1.5 pt-1">${actionBtns.join('')}</div>` : ''}
+                        </div>
+                      `;
                     }
-                  </div>
-                `;
-              })
-              .join('');
-          })()}
+
+                    const subEffectBlockHtml = sheetSubInfo.hasValidSlotSwap
+                      ? `
+                        <div class="p-2 rounded-lg bg-[#181512] border border-emerald-500/30 space-y-1">
+                          <div class="flex items-center justify-between gap-2 text-[10px] font-mono font-bold">
+                            <span class="text-purple-300">EFEITO ${chosenSubIdx + 1} DE ${escapeHtml(sheetSubclass.name.toUpperCase())}</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9px] bg-emerald-950/50 text-emerald-300 border border-emerald-500/35">NO LUGAR DO EFEITO ${(sheetSubInfo.replacedBaseSlotIndex ?? 0) + 1}</span>
+                          </div>
+                          ${chosenSubSlot.description ? `<p class="text-[11px] app-label leading-snug">${escapeHtml(chosenSubSlot.description)}</p>` : ''}
+                          ${chosenSubPills ? `<div class="flex flex-wrap gap-1 pt-0.5">${chosenSubPills}</div>` : ''}
+                        </div>
+                      `
+                      : `
+                        <div class="p-2 rounded-lg bg-[#181512] border border-[#c8aa6e]/25 flex items-center justify-between gap-2 text-[10px] font-mono">
+                          <span class="text-stone-300">Mantendo os 2 efeitos originais da Classe Base</span>
+                          <span class="px-1.5 py-0.2 rounded text-[9px] bg-[#12100d] text-[#c8aa6e] border border-[#c8aa6e]/35 font-bold">SEM TROCA DE EFEITO</span>
+                        </div>
+                      `;
+
+                    return `
+                      <div class="p-2.5 rounded-lg bg-[#12100d] border border-purple-500/30 space-y-2">
+                        ${subEffectBlockHtml}
+                        ${inhCardHtml}
+                      </div>
+                    `;
+                  })()
+                : ''
+            }
+          </div>
         </div>
       </div>
 

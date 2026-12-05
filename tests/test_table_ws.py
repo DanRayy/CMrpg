@@ -403,8 +403,8 @@ def test_decoupled_mesa_compact_state_and_cards_rendering(tmp_path: Path) -> Non
 
         # Static asset query string must be v1.19.0
         resp = client.get("/")
-        assert "js/01-core-state.js?v=1.19.0" in resp.text
-        assert "js/03-tabs-renderers.js?v=1.19.0" in resp.text
+        assert "js/01-core-state.js?v=1.19.1" in resp.text
+        assert "js/03-tabs-renderers.js?v=1.19.1" in resp.text
 
         # Verify 03-tabs-renderers.js restricts compact mode exclusively to Mesa:
         js_resp = client.get("/js/03-tabs-renderers.js")
@@ -569,9 +569,9 @@ def test_v1_13_5_navigation_presence_and_render_stability(tmp_path: Path) -> Non
 
     # 1. HTML and assets checks
     resp_html = client.get("/")
-    assert 'styles.css?v=1.19.0' in resp_html.text
-    assert 'js/02-websocket-combat.js?v=1.19.0' in resp_html.text
-    assert 'js/05b-mesa-board.js?v=1.19.0' in resp_html.text
+    assert 'styles.css?v=1.19.1' in resp_html.text
+    assert 'js/02-websocket-combat.js?v=1.19.1' in resp_html.text
+    assert 'js/05b-mesa-board.js?v=1.19.1' in resp_html.text
 
     # 2. CSS Subpixel stabilization & GPU layer rules
     resp_css = client.get("/styles.css")
@@ -1495,7 +1495,7 @@ def test_v1_16_1_preferences_audio_and_shop_buttons(tmp_path: Path) -> None:
     client = TestClient(main.app, client=("127.0.0.1", 53045))
 
     # 1. FastAPI app version check
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     # 2. HTML elements check
     resp = client.get("/")
@@ -1546,7 +1546,7 @@ def test_v1_16_2_character_card_redesign(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53046))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_js3 = client.get("/js/03-tabs-renderers.js")
     assert resp_js3.status_code == 200
@@ -1583,7 +1583,7 @@ def test_v1_16_3_combat_stat_toggle(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53047))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "cardCombatStatMode: {}" in resp_js1.text
@@ -1601,7 +1601,7 @@ def test_v1_16_4_class_subclass_node_purchase_and_equip_shortcut(tmp_path: Path)
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53048))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_js4 = client.get("/js/04-modals-character-buffs.js")
     assert resp_js4.status_code == 200
@@ -1621,7 +1621,7 @@ def test_v1_16_6_skill_tree_20_points_completion_rule(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53049))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_js1 = client.get("/js/01-core-state.js")
     assert "const TREE_COMPLETION_POINTS_GOAL = 20;" in resp_js1.text
@@ -1809,7 +1809,7 @@ def test_v1_17_1_reflective_cards_3d_spring_tilt_and_bevel(tmp_path: Path) -> No
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53051))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_html = client.get("/")
     assert 'id="pref-card-tilt-toggle"' in resp_html.text
@@ -1856,7 +1856,7 @@ def test_v1_17_5_modal_open_close_transitions(tmp_path: Path) -> None:
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53052))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_css = client.get("/styles.css")
     assert resp_css.status_code == 200
@@ -1890,7 +1890,7 @@ def test_v1_17_6_sliding_tooltips_and_default_tilt_half_degree(tmp_path: Path) -
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53053))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     resp_html = client.get("/")
     assert resp_html.status_code == 200
@@ -1933,7 +1933,7 @@ def test_v1_17_7_optional_subclass_effect_keeps_both_base_class_effects(tmp_path
     _setup_isolated_state(tmp_path)
     client = TestClient(main.app, client=("127.0.0.1", 53054))
 
-    assert main.app.version == "1.19.0"
+    assert main.app.version == "1.19.1"
 
     classes_catalog = [
         {
@@ -2277,8 +2277,8 @@ def test_v1_19_0_pets_never_enter_turn_order_and_ui_contracts(tmp_path: Path) ->
 
     # Verifica contratos de HTML/JS: Aba Pets abaixo de Bestiário, switch lockedByMaster, filtro em Fichas (ausente em Mesa) e botão Pet na ficha
     html = client_master.get("/").text
-    assert 'styles.css?v=1.19.0' in html
-    assert 'js/06-events-init.js?v=1.19.0' in html
+    assert 'styles.css?v=1.19.1' in html
+    assert 'js/06-events-init.js?v=1.19.1' in html
     bestiary_nav_pos = html.index('data-nav-tab="bestiary"')
     pets_nav_pos = html.index('data-tab="pets"')
     quests_nav_pos = html.index('data-nav-tab="quests"')
@@ -2299,6 +2299,45 @@ def test_v1_19_0_pets_never_enter_turn_order_and_ui_contracts(tmp_path: Path) ->
     js4 = client_master.get("/js/04-modals-character-buffs.js").text
     assert "sheet-open-pet" in js4
     assert "openPetSheetModal" in js4
+
+
+def test_v1_19_1_ui_and_copy_contracts(tmp_path: Path) -> None:
+    _setup_isolated_state(tmp_path)
+    client = TestClient(main.app, client=("127.0.0.1", 53092))
+
+    html = client.get("/").text
+    assert 'styles.css?v=1.19.1' in html
+    assert 'js/06-events-init.js?v=1.19.1' in html
+
+    # 1. Ordem invertida na ficha completa (#modal-char-sheet):
+    # Raça & Sub-raça + Árvore de Habilidades no grid superior; Classe Base & Subclasse logo abaixo.
+    js4 = client.get("/js/04-modals-character-buffs.js").text
+    race_pos = js4.index("<!-- Card Raça & Sub-raça -->")
+    tree_pos = js4.index("<!-- Árvore de Habilidades & Talentos de Nível (Coluna Direita) -->")
+    class_pos = js4.index("<!-- Card Classe Base & Subclasse (Nível 15+) — Seção Horizontal -->")
+    assert race_pos < tree_pos < class_pos
+
+    # 2. Botão "Pet" entre PA e DEF nos cards de personagem + assinatura + handler
+    js3 = client.get("/js/03-tabs-renderers.js").text
+    pa_pos = js3.index("${paPillHtml}")
+    pet_btn_pos = js3.index("${equippedPetBtnHtml}")
+    def_pos = js3.index("${defPillHtml}")
+    assert pa_pos < pet_btn_pos < def_pos
+    assert 'data-action="open-equipped-pet"' in js3
+    assert "equippedPetSig" in js3
+
+    js6 = client.get("/js/06-events-init.js").text
+    assert "open-equipped-pet" in js6
+    assert "handleCopyAcquiredSkillNode" in js6
+
+    # 3. Botão Copiar + formatação exata nos modais de Ativa/Passiva/Suprema
+    js5 = client.get("/js/05-modals-notes-inventory-bestiary.js").text
+    assert "data-copy-skill-node=" in js5
+    assert "formatAcquiredSkillCopyText" in js5
+    assert "Copiar" in js5
+    assert "Copiado" in js5
+    assert "1500" in js5
+
 
 
 

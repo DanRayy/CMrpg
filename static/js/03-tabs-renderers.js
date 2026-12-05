@@ -353,13 +353,21 @@
       ? `<span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs ${isMasked ? 'text-[#8e8266]' : 'text-amber-300'}" title="Turnos por rodada em combate"><iconify-icon icon="game-icons:sands-of-time" class="${isMasked ? 'text-[#8e8266]' : 'text-amber-300'}"></iconify-icon><span>${isMasked ? '?' : `${char.turnsPerRound || 1}/rod`}</span></span>`
       : `<span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs ${isOverweight ? 'text-rose-300' : 'text-amber-200'}" title="Carga atual / Capacidade máxima"><iconify-icon icon="game-icons:weight" class="${isOverweight ? 'text-rose-400' : 'text-amber-300'}"></iconify-icon><span>${weight}/${maxWeight}kg</span></span>`;
 
+    const equippedPet = !isEnemy && !isMasked
+      ? (state.pets || []).find((p) => p && p.ownerCharId === char.id) || null
+      : null;
+    const equippedPetBtnHtml = equippedPet
+      ? `<button type="button" data-action="open-equipped-pet" data-char-id="${escapeHtml(char.id)}" data-pet-id="${escapeHtml(equippedPet.id)}" class="bg-amber-950/35 border border-[#c8aa6e]/40 text-[#e6c88a] hover:border-[#c8aa6e] rounded-lg px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0" title="Abrir ficha completa do Pet (${escapeHtml(equippedPet.name || 'Pet')})"><iconify-icon icon="game-icons:wolf-head"></iconify-icon><span>Pet</span></button>`
+      : '';
+
     const tacticalBoxHtml = `
       <div class="char-tactical-box bg-[#12100d] rounded-xl p-3 space-y-2.5 border ${
         isCurrentTurn ? 'border-[#c8aa6e]' : 'border-[#c8aa6e]/25'
       }">
-        <!-- Linha Superior: PA, DEF, Pontos de Habilidade -->
+        <!-- Linha Superior: PA, Pet (se vinculado), DEF, Pontos de Habilidade -->
         <div class="flex items-center justify-between gap-1.5 flex-wrap">
           ${paPillHtml}
+          ${equippedPetBtnHtml}
           <div class="flex items-center gap-1.5">
             ${defPillHtml}
             ${thirdTopPillHtml}
@@ -949,6 +957,9 @@
           const activeBuffsSig = Array.isArray(c.activeBuffs)
             ? c.activeBuffs.map((b) => `${b.id}:${b.remainingTurns}`).join(';')
             : '';
+          const equippedPetSig = !c.isEnemy
+            ? ((state.pets || []).find((p) => p && p.ownerCharId === c.id)?.id || '')
+            : '';
           return [
             c.id, c.name, c.level, c.hp, c.maxHp, c.armor, c.maxArmor, c.mana, c.maxMana,
             c.pa, c.maxPa, c.xp, c.xpNext, c.image, c.avatar, c.isEnemy, c.reveladoParaJogadores,
@@ -957,6 +968,7 @@
             state.cardCombatStatMode?.[c.id] || '',
             c.maxWeight, c.derived?.totalWeight ?? 0,
             c.conditions?.length || 0,
+            equippedPetSig,
             resSig,
             elemSig,
             bnSig,
