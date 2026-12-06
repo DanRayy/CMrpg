@@ -534,6 +534,26 @@ body {
   backdrop-filter: blur(6px);
 }
 
+/* Hierarquia base de Z-Index para empilhamento de modais (complementada por openModal) */
+#modal-char-sheet,
+#modal-pet-sheet {
+  z-index: 60;
+}
+
+#modal-damage,
+#modal-attribute,
+#modal-stat-adjust,
+#modal-notes,
+#modal-resistances,
+#modal-single-resistance,
+#modal-buffs-nerfs {
+  z-index: 80;
+}
+
+#modal-confirm {
+  z-index: 100;
+}
+
 .modal-backdrop.is-open,
 #modal-image-viewer.is-open {
   opacity: 1;

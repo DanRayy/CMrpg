@@ -6380,7 +6380,7 @@
 
     bodyEl.innerHTML = `
       <!-- Painel Superior: Avatar, Vínculo e Crescimento por Nível -->
-      <div class="p-4 rounded-xl bg-[#181512] border border-[#c8aa6e]/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="p-4 rounded-xl bg-[#181512] border border-[#c8aa6e]/30 flex flex-col gap-3">
         <div class="flex items-center gap-3.5 min-w-0">
           <div
             class="w-16 h-16 rounded-full border-2 border-[#c8aa6e]/75 bg-[#12100d] flex items-center justify-center overflow-hidden shrink-0 ${petFullImage ? 'image-viewer-trigger' : ''}"
@@ -6392,7 +6392,7 @@
                 : '<iconify-icon icon="game-icons:wolf-head" class="text-3xl gold-title"></iconify-icon>'
             }
           </div>
-          <div class="min-w-0 space-y-1">
+          <div class="min-w-0 flex-1 space-y-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-serif-fantasy font-black text-base uppercase gold-title">${escapeHtml(pet.name)}</span>
               ${
@@ -6426,7 +6426,7 @@
         </div>
 
         <!-- Barra Rápida de Manejo do Pet -->
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div class="pt-3 border-t app-divider-border flex flex-wrap items-center gap-1.5">
           ${
             canCombat
               ? `<button type="button" data-action="pill-damage" data-char-id="${escapeHtml(pet.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#241316] border border-[#7f3941] text-[#e3a7ad] hover:bg-[#32181c] flex items-center gap-1"><iconify-icon icon="game-icons:broadsword"></iconify-icon> <span>Dano</span></button>

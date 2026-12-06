@@ -1412,7 +1412,7 @@
         if (e.target.closest('#mesa-viewport') && typeof toggleCharacterCompactMode === 'function') {
           toggleCharacterCompactMode(charId);
         }
-      } else if (action === 'toggle-combat-stat') {
+      } else if (action === 'toggle-combat-stat' || action === 'toggle-pet-combat-stat') {
         const c = findCombatEntityById(charId, state);
         if (!c) return;
         if (!state.cardCombatStatMode) state.cardCombatStatMode = {};
@@ -3915,7 +3915,15 @@
           closeModal('modal-single-resistance');
           return;
         }
-        document.querySelectorAll('.modal-backdrop:not(.hidden):not(.is-closing)').forEach((m) => closeModal(m.id));
+        const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden):not(.is-closing)'));
+        if (openModals.length > 0) {
+          openModals.sort((a, b) => {
+            const za = Number(a.style.zIndex || getComputedStyle(a).zIndex || 0);
+            const zb = Number(b.style.zIndex || getComputedStyle(b).zIndex || 0);
+            return zb - za;
+          });
+          closeModal(openModals[0].id);
+        }
       }
 
       const tag = document.activeElement?.tagName;
