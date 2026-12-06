@@ -254,25 +254,25 @@
     let paPillHtml = '';
     if (isMasked) {
       paPillHtml = `
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#8e8266] border border-[#fff4e0]/10">
+        <span class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#8e8266] border border-[#fff4e0]/10 whitespace-nowrap shrink-0">
           <iconify-icon icon="game-icons:lightning-branches"></iconify-icon>
           <span>PA: ?</span>
         </span>
       `;
     } else if (canPa) {
       paPillHtml = `
-        <span class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10 select-none" title="Pontos de Ação (PA): Clique para gastar 1 PA ou use os botões - / +">
-          <button type="button" data-action="adjust-pa" data-delta="-1" data-char-id="${escapeHtml(char.id)}" class="w-5 h-5 rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black" title="Gastar 1 PA">-</button>
-          <button type="button" data-action="spend-pa" data-char-id="${escapeHtml(char.id)}" class="inline-flex items-center gap-1 hover:text-[#fff4e0] transition px-1" title="Gastar 1 PA">
+        <span class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10 select-none whitespace-nowrap shrink-0" title="Pontos de Ação (PA): Clique para gastar 1 PA ou use os botões - / +">
+          <button type="button" data-action="adjust-pa" data-delta="-1" data-char-id="${escapeHtml(char.id)}" class="w-[18px] h-[18px] rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black leading-none shrink-0" title="Gastar 1 PA">-</button>
+          <button type="button" data-action="spend-pa" data-char-id="${escapeHtml(char.id)}" class="inline-flex items-center gap-0.5 hover:text-[#fff4e0] transition px-0.5 whitespace-nowrap" title="Gastar 1 PA">
             <iconify-icon icon="game-icons:lightning-branches" class="text-amber-400"></iconify-icon>
             <span>PA: ${char.pa}/${char.maxPa}</span>
           </button>
-          <button type="button" data-action="adjust-pa" data-delta="1" data-char-id="${escapeHtml(char.id)}" class="w-5 h-5 rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black" title="Restaurar 1 PA">+</button>
+          <button type="button" data-action="adjust-pa" data-delta="1" data-char-id="${escapeHtml(char.id)}" class="w-[18px] h-[18px] rounded flex items-center justify-center bg-[#231f1a] hover:bg-[#2f2922] text-[#d9ccae] transition font-black leading-none shrink-0" title="Restaurar 1 PA">+</button>
         </span>
       `;
     } else {
       paPillHtml = `
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10">
+        <span class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-[#f0c674] border border-[#fff4e0]/10 whitespace-nowrap shrink-0">
           <iconify-icon icon="game-icons:lightning-branches" class="text-amber-400"></iconify-icon>
           <span>PA: ${char.pa}/${char.maxPa}</span>
         </span>
@@ -280,7 +280,7 @@
     }
 
     const defPillHtml = `
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold ${
+      <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold whitespace-nowrap shrink-0 ${
         isMasked
           ? 'bg-[#181512] text-[#8e8266] border border-[#fff4e0]/10'
           : 'bg-emerald-950/35 text-emerald-300 border border-emerald-500/35'
@@ -294,27 +294,27 @@
     if (!isEnemy && !isMasked) {
       if (char.skillPoints > 0) {
         thirdTopPillHtml = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-purple-950/40 text-purple-300 border border-purple-500/35" title="Pontos de Habilidade disponíveis">
+          <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-purple-950/40 text-purple-300 border border-purple-500/35 whitespace-nowrap shrink-0" title="Pontos de Habilidade disponíveis">
             <span>+${char.skillPoints} Hab</span>
           </span>
         `;
       } else if (isBattleActive) {
         thirdTopPillHtml = `
-          <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-sky-300 border border-sky-500/30" title="Turnos executados nesta batalha">
+          <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#181512] text-sky-300 border border-sky-500/30 whitespace-nowrap shrink-0" title="Turnos executados nesta batalha">
             <iconify-icon icon="game-icons:sands-of-time"></iconify-icon>
             <span>T: ${turnCount}</span>
           </span>
         `;
       } else {
         thirdTopPillHtml = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-purple-950/20 text-purple-300/60 border border-purple-500/20" title="Pontos de Habilidade disponíveis">
+          <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-purple-950/20 text-purple-300/60 border border-purple-500/20 whitespace-nowrap shrink-0" title="Pontos de Habilidade disponíveis">
             <span>0 Hab</span>
           </span>
         `;
       }
     } else if (isEnemy && !isMasked && char.turnsPerRound > 1) {
       thirdTopPillHtml = `
-        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-rose-950/40 text-rose-300 border border-rose-500/35" title="Turnos por rodada">
+        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-rose-950/40 text-rose-300 border border-rose-500/35 whitespace-nowrap shrink-0" title="Turnos por rodada">
           <iconify-icon icon="game-icons:sands-of-time"></iconify-icon>
           <span>${char.turnsPerRound}T</span>
         </span>
@@ -354,10 +354,10 @@
       : `<span class="inline-flex items-center gap-1 font-mono font-extrabold text-xs ${isOverweight ? 'text-rose-300' : 'text-amber-200'}" title="Carga atual / Capacidade máxima"><iconify-icon icon="game-icons:weight" class="${isOverweight ? 'text-rose-400' : 'text-amber-300'}"></iconify-icon><span>${weight}/${maxWeight}kg</span></span>`;
 
     const equippedPet = !isEnemy && !isMasked
-      ? (state.pets || []).find((p) => p && p.ownerCharId === char.id) || null
+      ? (state.pets || []).find((p) => p && String(p.ownerCharId) === String(char.id)) || null
       : null;
     const equippedPetBtnHtml = equippedPet
-      ? `<button type="button" data-action="open-equipped-pet" data-char-id="${escapeHtml(char.id)}" data-pet-id="${escapeHtml(equippedPet.id)}" class="bg-amber-950/35 border border-[#c8aa6e]/40 text-[#e6c88a] hover:border-[#c8aa6e] rounded-lg px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0" title="Abrir ficha completa do Pet (${escapeHtml(equippedPet.name || 'Pet')})"><iconify-icon icon="game-icons:wolf-head"></iconify-icon><span>Pet</span></button>`
+      ? `<button type="button" data-action="open-equipped-pet" data-char-id="${escapeHtml(char.id)}" data-pet-id="${escapeHtml(equippedPet.id)}" class="bg-amber-950/35 border border-[#c8aa6e]/40 text-[#e6c88a] hover:border-[#c8aa6e] rounded-lg px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap" title="Abrir ficha completa do Pet (${escapeHtml(equippedPet.name || 'Pet')})"><iconify-icon icon="game-icons:wolf-head" class="pointer-events-none"></iconify-icon><span class="pointer-events-none">Pet</span></button>`
       : '';
 
     const tacticalBoxHtml = `
@@ -365,10 +365,12 @@
         isCurrentTurn ? 'border-[#c8aa6e]' : 'border-[#c8aa6e]/25'
       }">
         <!-- Linha Superior: PA, Pet (se vinculado), DEF, Pontos de Habilidade -->
-        <div class="flex items-center justify-between gap-1.5 flex-wrap">
-          ${paPillHtml}
-          ${equippedPetBtnHtml}
-          <div class="flex items-center gap-1.5">
+        <div class="char-tactical-top-row flex items-center justify-between gap-1.5 flex-nowrap min-w-0">
+          <div class="flex items-center gap-1.5 min-w-0 shrink-0">
+            ${paPillHtml}
+            ${equippedPetBtnHtml}
+          </div>
+          <div class="flex items-center gap-1.5 min-w-0 shrink-0">
             ${defPillHtml}
             ${thirdTopPillHtml}
           </div>

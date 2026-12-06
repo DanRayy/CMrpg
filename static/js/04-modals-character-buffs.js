@@ -6305,7 +6305,7 @@
               ${list
                 .map((sk) => {
                   const isEnabled = sk.enabled !== false;
-                  const metaTags = renderSkillCombatMetadataTagsHtml(sk);
+                  const metaTags = typeof renderSkillCombatTags === 'function' ? renderSkillCombatTags(sk) : '';
                   const effBadges = (sk.effects || [])
                     .map((ef) => {
                       const isPct = String(ef.modifierType || 'FLAT').toUpperCase() === 'PERCENT';

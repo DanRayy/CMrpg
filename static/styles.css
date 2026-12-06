@@ -1991,6 +1991,15 @@ iconify-icon {
   box-shadow: none !important;
 }
 
+.char-tactical-top-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.char-tactical-top-row::-webkit-scrollbar {
+  display: none;
+}
+
 .card-action-btn {
   box-shadow: none !important;
   cursor: pointer;

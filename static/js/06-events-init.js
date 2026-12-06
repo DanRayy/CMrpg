@@ -1352,7 +1352,14 @@
       const charId = btn.getAttribute('data-char-id');
 
       if (action === 'open-pet-sheet' || action === 'sheet-open-pet' || action === 'open-equipped-pet') {
-        if (petId) openPetSheetModal(petId);
+        e.preventDefault();
+        e.stopPropagation();
+        const targetPet =
+          (petId ? (state.pets || []).find((p) => p && String(p.id) === String(petId)) : null) ||
+          (charId ? (state.pets || []).find((p) => p && String(p.ownerCharId) === String(charId)) : null);
+        if (targetPet && typeof openPetSheetModal === 'function') {
+          openPetSheetModal(targetPet.id);
+        }
         return;
       }
       if (action === 'open-pet-edit') {
